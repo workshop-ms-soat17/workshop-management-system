@@ -866,3 +866,166 @@ confirmação e devolve uma tabela em vez do JSON). `curl.exe` pula o alias e ch
 `PS`, alias de `Get-Process`: colar a saída do terminal (linhas `PS E:\...>`) de volta no PowerShell faz ele tentar
 executar cada linha. Analogia: pedir "a chave 10" e receber uma chave de outro jogo que tem o mesmo apelido na
 oficina. Ver [`local-kubernetes.md`](../setup/local-kubernetes.md#pré-requisitos).
+
+## Fase 3: autenticação serverless, observabilidade e organização
+
+### API Gateway _(introdução)_
+
+Porta única na frente das APIs: recebe toda requisição, decide para qual destino ela vai (roteamento) e pode aplicar
+regras antes de deixá-la passar (limite de requisições, validação de token). Analogia: a recepção da oficina; nenhum
+cliente entra direto no box. Exigido pela fase 3 na frente da app e da Lambda de autenticação.
+
+### Serverless e Function (Lambda) _(introdução)_
+
+Código que só roda quando é chamado, sem servidor ligado o tempo todo; a nuvem sobe a execução, cobra por chamada e
+desliga. Na AWS, o serviço se chama Lambda. Analogia: o guincho terceirizado, chamado e pago por serviço. Na fase 3,
+a Lambda valida o CPF, consulta o cliente no banco e devolve um JWT.
+
+### Observabilidade: métricas, logs e traces _(introdução)_
+
+Capacidade de entender o sistema por dentro a partir de três sinais: **métricas** (números ao longo do tempo, ex.:
+latência, CPU), **logs** (registro do que aconteceu) e **traces** (o caminho de uma requisição pelos componentes).
+Analogia: o painel do carro, o histórico do scanner e o roteiro da OS pelos boxes. Ferramenta escolhida: New Relic.
+
+### Correlação de requisições (traceId)
+
+Um identificador único criado na entrada da requisição e repetido em toda linha de log e em todo trace que ela
+gerar; com ele, um filtro mostra a história completa de uma chamada. Analogia: o número da OS anotado em cada peça e
+em cada serviço do carro.
+
+### Branch protection e Pull Request obrigatório
+
+Regra do GitHub que proíbe commit direto em uma branch (ex.: `main`) e exige Pull Request, com revisão e pipeline
+verde, para o merge. Analogia: nenhum carro é entregue sem a vistoria do chefe. No plano gratuito do GitHub, essa
+regra e os *environments* só valem em repositórios **públicos**.
+
+### Ambientes de homologação e produção
+
+Duas cópias do sistema: homologação (teste, com dados fictícios) e produção (uso real). Uma mudança passa primeiro
+pela homologação e só depois chega à produção. Analogia: o test-drive antes de devolver o carro ao cliente. Na fase
+3, os avaliadores aceitaram **um único ambiente** (`hml`): a `dev` faz deploy manual nele para validar, e o merge na
+`main` faz o deploy automático ([ADR-010](../adr/ADR-010-repositorios-e-ci-cd-da-fase-3.md)).
+
+### `workflow_dispatch` e deployment branches
+
+`workflow_dispatch` é o gatilho que põe um botão **Run workflow** na aba Actions, para rodar a pipeline à mão
+escolhendo a branch. Só aparece se o arquivo do workflow estiver na branch padrão. As **deployment branches** de um
+environment dizem quais branches podem usar os segredos dele (no `hml`: só `dev` e `main`). Analogia: o test-drive
+só sai quando o chefe libera, e só com carro que passou pela vistoria.
+
+### GitHub Organization
+
+Conta compartilhada do GitHub que agrupa repositórios e pessoas, com papéis (owner, membro) e *secrets* no nível da
+organização, valendo para vários repositórios. Gratuita no plano Free. Resolve o problema da fase 2 (sem admin no
+repositório do grupo, sem environments nem secrets). Analogia: a rede de oficinas com uma administração central.
+Credenciais temporárias do lab: ver [Credenciais temporárias (STS)](#credenciais-temporárias-sts).
+
+### Execution role e trust policy
+
+Toda Lambda roda "vestindo" uma role, que define o que ela pode fazer (ler segredo, gravar log). A **trust policy**
+da role diz **quem pode vestir**: no lab, a `LabRole` confia em `lambda.amazonaws.com`, e como `iam:CreateRole` é
+negado, a Lambda da fase 3 usa a `LabRole`. Analogia: o crachá só funciona para quem está na lista do RH.
+
+### Resource-based policy (`lambda add-permission`)
+
+O contrário da trust policy: o próprio recurso diz **quem pode chamá-lo**. Sem autorizar o API Gateway na Lambda, o
+Gateway recebe a requisição, mas leva "não autorizado" ao chamar a função e responde 500. Analogia: o aviso na porta
+do box "só a recepção traz carros aqui".
+
+### Lambda na VPC e ENI
+
+Para alcançar recursos privados (o RDS), a Lambda entra na VPC: a AWS cria uma placa de rede (ENI) dela na subnet,
+com IP privado e Security Group. Ela **não recebe IP público**: para chegar à internet ou a APIs da AWS (Secrets
+Manager), precisa de subnet privada com NAT ou de um VPC endpoint. As ENIs somem sozinhas até ~20 min depois de
+apagar a função. Analogia: o mecânico no pátio fechado alcança o almoxarifado, mas só fala com fornecedor pela
+portaria.
+
+### HTTP API x REST API (API Gateway)
+
+Dois tipos de API Gateway. O HTTP API é mais simples e barato e tem *quick create* (API, rota padrão e stage
+`$default` com deploy automático num comando); o REST API tem mais recursos (validação, cache, planos de uso). Na
+fase 3 usamos o HTTP API.
+
+### VPC Link
+
+Túnel do API Gateway (fora da VPC) até um balanceador **privado** dentro dela, para a app não precisar de endereço
+público. No HTTP API, só aceita NLB/ALB (não o Classic LB). Não existe em todas as AZs: no lab, `use1-az3` recusou.
+Analogia: o corredor interno da recepção até o pátio, sem passar pela rua.
+
+### Nome x ID de zona de disponibilidade
+
+O nome (`us-east-1a`) é um apelido embaralhado **por conta**; o ID (`use1-az1`) é o datacenter físico, igual em
+todas as contas. Restrições de serviço (EKS, VPC Link) valem pelo ID, então documentá-las pelo ID. Analogia: "filial
+A" na agenda de cada cliente x o endereço da filial.
+
+### Secrets Manager x SSM Parameter Store
+
+Dois cofres de segredos da AWS. O Secrets Manager cobra US$ 0,40/segredo/mês e tem rotação automática; o Parameter
+Store `SecureString` é criptografado (KMS) e gratuito no nível padrão. `--force-delete-without-recovery` apaga sem a
+lixeira de 7–30 dias. Ambos funcionam no Learner Lab.
+
+### OIDC do GitHub Actions
+
+Forma de a pipeline receber credenciais AWS sem guardar chave: o GitHub apresenta um token assinado e a AWS entrega
+uma role. Exige criar provedor OIDC e role; no lab `iam:CreateRole` é negado, então a pipeline usa as
+[credenciais temporárias](#credenciais-temporárias-sts) da sessão como secrets.
+
+### Monorepo x polyrepo
+
+Monorepo é um repositório com todas as partes do sistema; polyrepo é um repositório por parte. A fase 2 era monorepo
+(app, `infra/`, `k8s/`, `docs/`); a fase 3 exige polyrepo (Lambda, infra K8s, infra banco, app), com dependências
+entre eles pelo state remoto. Analogia: uma oficina única x uma rede com unidades especializadas. Decidido na
+[ADR-010](../adr/ADR-010-repositorios-e-ci-cd-da-fase-3.md).
+
+### Docs-as-code (documentação como código)
+
+Documentação em Markdown, versionada no git e revisada por PR, ao lado do código que descreve, para os dois mudarem
+juntos e não haver *drift*. Documento acoplado ao código (spec, OpenAPI, Postman) fica no repositório do código; o
+transversal (RFC, ADR, diagramas) fica num lugar central, no projeto o `docs/` da app. Analogia: o manual colado no
+elevador x o regulamento da rede guardado na sede.
+
+### RFC (Request for Comments)
+
+Documento de *discovery* que compara opções para um problema ainda aberto e pede revisão antes de decidir. Nasce
+`Draft`; o que for decidido vira ADR (a "ata"), e o detalhe de implementação vai para a spec SDD. Analogia: o
+orçamento com alternativas que o cliente analisa antes de aprovar. Ex.:
+[RFC-004](../rfc/RFC-004-autenticacao-de-cliente-por-cpf.md).
+
+### HS256 x RS256 e JWKS
+
+Dois jeitos de assinar um JWT. HS256 usa **um segredo compartilhado**: quem valida também consegue emitir. RS256
+usa **par de chaves**: só quem tem a privada emite, e qualquer um valida com a pública, publicada num endereço
+**JWKS**. O autorizador JWT nativo do HTTP API exige JWKS, por isso a fase 3 segue com HS256 validado na app.
+Analogia: chave mestra copiada x carimbo único com cópia autenticada para conferência.
+
+### Lambda Authorizer
+
+Função que o API Gateway chama **antes** de rotear, para decidir se a requisição passa (pode guardar a resposta em
+cache). Barra token inválido na borda, ao custo de mais uma peça e mais latência. Alternativa registrada na
+[RFC-004](../rfc/RFC-004-autenticacao-de-cliente-por-cpf.md).
+
+### NLB (Network Load Balancer) interno
+
+Balanceador da AWS que repassa conexões TCP sem olhar o conteúdo HTTP. "Interno" significa só com IP privado,
+alcançável de dentro da VPC. É o tipo que o VPC Link do HTTP API aceita, por isso substitui o Classic LB público da
+fase 2. Analogia: o portão dos fundos que só abre para o corredor interno da recepção. Ver
+[ADR-009](../adr/ADR-009-api-gateway-e-padrao-de-comunicacao.md).
+
+### APM e agente
+
+APM (*Application Performance Monitoring*) é o monitoramento da aplicação por dentro: tempo por endpoint, erros,
+consultas ao banco, traces. Normalmente coletado por um **agente** (no Java, um `.jar` ativado com `-javaagent`) que
+roda junto da JVM sem mudar o código. Analogia: o scanner ligado na tomada OBD do carro. Recomendado na
+[RFC-005](../rfc/RFC-005-observabilidade-com-new-relic.md).
+
+### OpenTelemetry
+
+Padrão aberto, que não pertence a nenhum fornecedor, para gerar e enviar métricas, logs e traces (protocolo OTLP).
+Permite trocar a ferramenta de monitoramento sem reinstrumentar a app. Alternativa ao agente do New Relic na
+[RFC-005](../rfc/RFC-005-observabilidade-com-new-relic.md).
+
+### NRQL e monitor sintético
+
+NRQL é a linguagem de consulta do New Relic, parecida com SQL (`SELECT count(*) FROM Log WHERE ... FACET status`),
+usada em dashboards e alertas. **Monitor sintético** é um robô do New Relic que chama uma URL de tempos em tempos e
+alerta se ela parar de responder (uptime). Analogia: o cliente-oculto que liga para a oficina a cada minuto.
