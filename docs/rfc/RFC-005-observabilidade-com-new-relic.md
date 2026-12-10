@@ -1,0 +1,151 @@
+# RFC-005: observabilidade com New Relic
+
+**Status:** Draft — requer validação humana
+**Data:** 2026-12-09
+**Autor:** Santiago Silvestre (redação assistida)
+**Natureza:** RFC de discovery; não autoriza implementação. A instrumentação passa pelo gate SDD no passo 6.
+
+## Objetivo
+
+A fase 3 exige:
+
+- **monitoramento** de latência das APIs, consumo de CPU e memória no Kubernetes, healthcheck/uptime e alertas de
+  falha no processamento de ordens de serviço;
+- **logs** estruturados em JSON com correlação (traceId);
+- **dashboards** com volume diário de OS, tempo médio por status (Diagnóstico, Execução, Finalização) e erros e falhas
+  de integração.
+
+A ferramenta já foi escolhida (2026-12-08): **New Relic, plano gratuito permanente**. Esta RFC decide **como** levar
+cada sinal até ela.
+
+## Conceitos em uma linha
+
+- **Métrica:** número ao longo do tempo (latência, CPU).
+- **Log:** registro de um acontecimento.
+- **Trace:** caminho de uma requisição pelos componentes.
+- **APM (Application Performance Monitoring):** monitoramento da aplicação por dentro (tempo por endpoint, erros,
+  consultas ao banco), normalmente coletado por um **agente** que roda junto da JVM.
+- **NRQL:** linguagem de consulta do New Relic, parecida com SQL, usada em dashboards e alertas.
+
+## Estado atual
+
+- `spring-boot-starter-actuator` já está no `pom.xml`, com probes de liveness/readiness usadas pelo Kubernetes
+  (fase 2).
+- Logs em texto puro; nenhum traceId.
+- Nenhuma métrica de negócio emitida.
+- [ADR-006](../adr/ADR-006-average-service-execution-time.md) define o tempo médio de execução como
+  `completedAt − startedAt` das `ServiceExecution` concluídas, calculado sob demanda.
+
+## Questão 1: como coletar APM, traces e latência
+
+### Opção 1A: agente Java do New Relic na imagem ✅ recomendada
+
+O `newrelic.jar` entra na imagem e é ativado com `-javaagent`. Sem mudar código, ele coleta latência por endpoint,
+erros, chamadas ao banco, traces distribuídos e uso da JVM. Também injeta `trace.id` e `span.id` nos logs ("logs in
+context").
+
+- ✅ Zero código de domínio; é o caminho mais curto para alguém que está começando no tema.
+- ❌ Amarra a instrumentação a um fornecedor (trocar de ferramenta exige trocar o agente).
+
+### Opção 1B: agente OpenTelemetry exportando para o New Relic (OTLP)
+
+OpenTelemetry é um padrão aberto de instrumentação; o New Relic recebe dados nesse formato.
+
+- ✅ Neutro em relação ao fornecedor.
+- ❌ Mais configuração, e a experiência de APM no New Relic fica um pouco menos completa. Fica registrada como
+  alternativa.
+
+## Questão 2: CPU e memória no Kubernetes
+
+**Integração Kubernetes do New Relic instalada por Helm** (`nri-bundle`), num namespace próprio (`newrelic`). Ela
+coleta CPU e memória de nodes, pods e containers, eventos do cluster e status do HPA, e pode encaminhar logs dos
+containers (Fluent Bit). A chave de licença entra como Secret, nunca no repositório.
+
+Risco a validar no passo 6: parte dos componentes precisa de permissões no cluster (DaemonSet com acesso ao node). No
+EKS do lab, com a `LabRole`, isso deve funcionar, mas ainda não foi testado.
+
+## Questão 3: logs JSON com correlação
+
+- **Formato:** o Spring Boot (3.4+, portanto o 4.1 do projeto) tem log estruturado nativo:
+  `logging.structured.format.console` com `ecs` ou `logstash`. Sem dependência nova.
+- **Correlação:** o agente (1A) coloca `trace.id`/`span.id` no contexto de cada linha. Assim, um filtro pelo
+  `trace.id` no New Relic mostra todas as linhas de uma requisição, ligadas ao trace no APM.
+- **Lambda:** loga JSON no CloudWatch com o `requestId` da Lambda e, quando presente, o ID de requisição do Gateway.
+  Enviar esses logs ao New Relic é opcional (camada/extensão do New Relic para Lambda) e fica para o passo 6, se
+  houver tempo.
+- **Dados pessoais:** nada de CPF completo, e-mail, telefone, token ou senha em log (vale também para a Lambda).
+
+## Questão 4: métricas de negócio para os dashboards
+
+| Painel exigido | Fonte sugerida |
+|---|---|
+| Volume diário de OS | Evento de negócio "OS aberta" registrado pela app |
+| Tempo médio por status (Diagnóstico, Execução, Finalização) | Evento "mudança de status" com a duração no status anterior, calculada pela app |
+| Erros e falhas de integração | Erros do APM por transação + eventos de falha da app (ex.: callback externo, e-mail, Lambda) |
+
+### Opção 4A: eventos de negócio como linhas de log estruturado ✅ recomendada
+
+Um listener na **camada de infraestrutura** (não no domínio) escuta eventos de aplicação e escreve
+uma linha JSON com campos fixos (ex.: `event=service_order.status_changed`, `status`, `durationSeconds`). Os
+dashboards fazem NRQL sobre os logs.
+
+- ✅ Domínio continua sem nenhuma dependência de observabilidade; nenhum SDK do fornecedor no código.
+- ✅ Reaproveita o pipeline de logs da Questão 3.
+- ❌ Depende do log chegar ao New Relic. Se o envio de logs falhar, o dashboard fica vazio.
+- ❌ Hoje quase não há eventos para escutar (só alguns, como `TechnicianMaterialsReservedEvent`). Abertura de OS e
+  mudança de status precisam de eventos novos, publicados pelos casos de uso. Isso entra no escopo da spec do
+  passo 6.
+
+### Opção 4B: métricas Micrometer (contadores e timers)
+
+Contadores e timers são registrados no Micrometer e exportados (registro OTLP/New Relic).
+
+- ✅ Métrica é mais barata que log para consultar em grande volume.
+- ❌ Mais uma dependência e configuração; para o volume do projeto, o ganho não compensa agora.
+
+**Ponto a confirmar:** os nomes "Diagnóstico, Execução, Finalização" do enunciado precisam ser mapeados para os
+status reais (`IN_DIAGNOSIS`, `IN_PROGRESS`, `COMPLETED`/`DELIVERED`, segundo a RFC-002 e o código). O mapeamento vai
+para a functional-spec do passo 6.
+
+## Questão 5: healthcheck, uptime e alertas
+
+- **Uptime:** monitor sintético do New Relic (tipo *ping*), chamando periodicamente a URL pública do API Gateway numa
+  rota de health exposta só com o status (sem detalhes do Actuator). Só funciona com o lab ligado; fora da sessão,
+  o monitor fica pausado para não gerar alertas falsos.
+- **Alertas** (condições NRQL):
+  - taxa de erro 5xx nas transações de `/api/service-orders/**` acima de um limite;
+  - eventos de falha no processamento de OS (Opção 4A) acima de zero numa janela de 5 min;
+  - monitor de uptime falhando;
+  - latência p95 acima de um limite.
+- **Destino:** e-mail (gratuito). Integração com Slack/Teams fica fora do escopo.
+
+## Ambientes
+
+Há um único ambiente (`hml`, RFC-003, Opção D). A app reporta como `workshop-hml`, com a chave de licença em Secret
+do namespace. O nome com sufixo do ambiente permite acrescentar um `workshop-prod` depois sem refazer os dashboards,
+que filtram pelo nome da app.
+
+## Riscos e mitigações
+
+| Risco | Mitigação |
+|---|---|
+| Limites do plano gratuito (ingestão de dados e checagens sintéticas por mês) | Conferir os limites atuais na página de preços antes do passo 6; logs em nível `INFO`; monitor sintético só com o lab ligado |
+| Chave de licença vazar em repositório público | Secret do K8s e secret da Organization; nunca em `values.yaml` versionado |
+| Dados pessoais em log/trace | Regra da Questão 3; revisar atributos capturados pelo agente (parâmetros de requisição desligados) |
+| Ambiente destruído a cada sessão apaga o histórico do cluster | O histórico fica no New Relic (externo); prints dos dashboards para o vídeo |
+
+## Decisões pendentes (para o Santiago)
+
+1. Aprovar **1A** (agente Java do New Relic), com OpenTelemetry como alternativa registrada.
+2. Aprovar **4A** (eventos de negócio como log estruturado) para os dashboards.
+3. Escolher o formato de log estruturado (`ecs` ou `logstash`). Recomendação: `ecs`, que tem nomes de campo
+   padronizados.
+4. Confirmar o mapeamento dos status do enunciado para os status do código.
+
+## Referências
+
+- [ADR-006](../adr/ADR-006-average-service-execution-time.md): semântica do tempo médio de execução.
+- [RFC-002](RFC-002-service-order-intake-diagnosis-status-plan.md): status e `statusSnapshot` da Service Order.
+- New Relic Java agent: https://docs.newrelic.com/docs/apm/agents/java-agent/
+- New Relic Kubernetes integration: https://docs.newrelic.com/docs/kubernetes-pixie/kubernetes-integration/
+- Spring Boot structured logging: https://docs.spring.io/spring-boot/reference/features/logging.html
