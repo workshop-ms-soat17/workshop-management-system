@@ -1,10 +1,16 @@
-# RFC-004: autenticação de cliente por CPF (Lambda + API Gateway)
+# RFC 004: Autenticação de cliente por CPF (Lambda + API Gateway)
 
-**Status:** Draft — requer validação humana
-**Data:** 2026-12-09
-**Autor:** Santiago Silvestre (redação assistida)
-**Natureza:** RFC de discovery; não autoriza implementação. A mudança no módulo `identity` e a Lambda passam pelo
-gate SDD (functional-spec → technical-spec → implementation-plan) no passo 4.
+**Status:** Accepted  
+**Date:** 2026-12-09  
+**Author:** Santiago Silvestre (redação assistida)  
+**Approved by:** Santiago Silvestre, 2026-12-11  
+**Affected areas:** `identity`, `registration` (leitura de `Customer`), Lambda de CPF, API Gateway, RDS  
+**Related decisions:** ADR-003, ADR-009, RFC-003
+
+---
+
+> **Natureza:** RFC de discovery; não autoriza implementação. A mudança no módulo `identity` e a Lambda passam pelo
+> gate SDD (functional-spec → technical-spec → implementation-plan) no passo 4.
 
 ## Objetivo
 
@@ -117,6 +123,40 @@ inclusive `ADMIN`. A recomendação é usar **um segredo por emissor**: a app ac
 tokens `CUSTOMER` do emissor `workshop-customer-auth`. Assim, um vazamento do segredo da Lambda fica limitado ao
 papel de cliente.
 
+## Questão 5: em que linguagem escrever a Lambda?
+
+A função é pequena: validar o CPF (dígitos verificadores), fazer um `SELECT` numa view do MySQL, assinar um JWT
+HS256 e ler um parâmetro do SSM. Qualquer linguagem resolve isso. A escolha é decidida por estes critérios:
+
+1. **Cold start:** quando a Lambda fica ociosa, a AWS desliga o ambiente dela; a próxima chamada precisa criar um
+   ambiente novo e carregar a linguagem antes de executar. Em uma rota de **login**, esse atraso aparece direto
+   para o usuário.
+2. **Suporte no Lambda e no lab:** runtime gerenciado pela AWS (a AWS mantém a linguagem atualizada) x runtime
+   próprio (`provided.al2023`, em que entregamos um binário executável).
+3. **Empacotamento e pipeline:** o que o CI precisa compilar e o tamanho do pacote enviado.
+4. **Conhecimento do grupo** e custo de introduzir mais um ecossistema no projeto.
+
+| Linguagem | Runtime no Lambda | Cold start típico | Pacote e build | Avaliação |
+|---|---|---|---|---|
+| **Python 3.12** | Gerenciado | Baixo (centenas de ms) | Código + 2 libs (driver MySQL, JWT) num `.zip`; sem compilação | ✅ **recomendada**: único runtime já testado no lab (L3), menor pipeline |
+| **Go** | Próprio (`provided.al2023`); o runtime `go1.x` foi descontinuado | Muito baixo (binário nativo) | Um binário estático compilado no CI | Alternativa forte: mais rápido e tipado, mas exige compilar para Linux e não foi testado no lab |
+| **Java 21** | Gerenciado | Alto (JVM: tipicamente 1 s ou mais sem otimização) | JAR com dependências, dezenas de MB | Mesma linguagem da app, mas o cold start pesa em login; otimizar exige SnapStart, não testado no lab |
+| **Kotlin** | Gerenciado (roda no runtime Java) | Igual ao Java | Igual ao Java, mais o compilador Kotlin | Mesmo custo do Java sem o benefício de ser a linguagem que o grupo já usa |
+| **C# (.NET 8)** | Gerenciado | Médio (menor com Native AOT) | Projeto .NET publicado | Bom runtime, mas adiciona um terceiro ecossistema que ninguém usa no projeto |
+
+**Por que Python, e não as outras:**
+
+- **Java/Kotlin** reaproveitariam o conhecimento do grupo, mas não reaproveitam código, porque a Lambda fica em
+  repositório próprio e não importa classes da app. Sobra só o custo: cold start alto numa rota de login e pacote
+  grande.
+- **C#** não traz nenhuma vantagem específica para este problema e obriga o grupo a aprender um ecossistema novo.
+- **Go** é a alternativa tecnicamente mais próxima: cold start ainda menor e tipagem estática. Perde para Python
+  porque exige runtime próprio e etapa de compilação no CI, e porque não foi validado no Learner Lab. Fica
+  registrado como evolução, se a latência do login virar problema.
+- **Python** foi o único runtime exercitado no lab (passo 1a: criar, executar, logar e rodar dentro da VPC), tem
+  cold start baixo, não precisa de compilação e tem bibliotecas maduras (`PyJWT` e um driver MySQL) para as três
+  tarefas da função.
+
 ## Fluxo recomendado
 
 1. `POST /auth/customer` chega ao HTTP API com `{ "cpf": "..." }`.
@@ -141,15 +181,35 @@ papel de cliente.
 | CPF em log | Média | Logar apenas os últimos dígitos ou um hash; nunca o corpo da requisição |
 | Cliente PJ (CNPJ) não consegue entrar | Baixa | O enunciado fala em CPF; CNPJ fica como exclusão explícita na functional-spec |
 
-## Decisões pendentes (para o Santiago)
+## Decisões (aprovadas por Santiago Silvestre em 2026-12-11)
 
-1. Aprovar **1B** (token de cliente sem `UserAccount`, com emissor próprio).
-2. Confirmar **2a** (Gateway roteia, app valida), com 2b/2c registradas como alternativas.
-3. Aprovar **3B** (view + usuário somente-leitura).
-4. Aprovar **um segredo por emissor** (Questão 4).
-5. Linguagem da Lambda: **Python 3.12** (testado no lab, inicia rápido, pacote pequeno) ou Java 21 (mesma linguagem da
-   app, inicialização mais lenta). Recomendação: Python.
-6. Validade do token de cliente (sugestão: 15 min) e se a checagem de posse do `CUSTOMER` entra no passo 4.
+1. **Identidade do token: 1B.** Token de cliente sem `UserAccount`, com `sub` = ID do `Customer`, `role = CUSTOMER` e
+   emissor próprio `workshop-customer-auth`. Cliente cadastrado e ativo entra só com o CPF, sem conta criada por um
+   ADMIN (1A contradiz o "entrar só com o CPF").
+2. **Validação do token: 2a.** O HTTP API só roteia e a app valida o HS256, reaproveitando o `JwtAuthenticationFilter`.
+   2b (Lambda Authorizer) duplicaria a regra; 2c (RS256 + JWKS) fica como evolução se surgirem mais emissores.
+3. **Acesso aos dados: 3B.** View dedicada (ID, documento, ativo), criada por migration Flyway, lida por um usuário
+   MySQL somente-leitura. Menor privilégio e contrato explícito entre app e Lambda; 3A acoplaria a Lambda ao esquema
+   interno e 3C dependeria da app no ar.
+4. **Segredos: um por emissor.** A app aceita o segredo da Lambda apenas para tokens `CUSTOMER` do emissor
+   `workshop-customer-auth`; um vazamento fica limitado ao papel de cliente. Segredo da Lambda no SSM `SecureString`
+   ([RFC-003](RFC-003-nuvem-e-limitacoes-do-learner-lab.md), decisão 2).
+5. **Linguagem: Python 3.12.** Cold start baixo numa rota de login, sem compilação no CI e único runtime validado no
+   lab. Go fica registrado como alternativa; Java/Kotlin e C# descartados pelos motivos da Questão 5.
+6. **Validade e posse:** token de cliente com validade de **15 minutos**. A **checagem de posse** do `CUSTOMER`
+   (comparar `linkedDomainId` com o dono da OS/orçamento) entra no escopo do passo 4.
+
+## Consequências
+
+- O passo 4 abre specs SDD para: (a) a mudança no `identity` (segundo emissor, segredo próprio, tipo explícito do
+  principal autenticado); (b) a view e o usuário somente-leitura, sem senha em migration versionada; (c) a Lambda em
+  Python no repositório próprio; (d) a checagem de posse do `CUSTOMER`. Nenhuma implementação começa antes da
+  aprovação dessas specs.
+- O endpoint `POST /auth/customer` passa a fazer parte do contrato público via API Gateway (ADR-009), com resposta
+  401 idêntica para cliente inexistente ou inativo e *throttling* na rota.
+- O login só por CPF continua sendo uma **limitação aceita pelo enunciado**; a evolução sugerida (código de uso único
+  por e-mail/SMS) fica registrada nos riscos.
+- Clientes PJ (CNPJ) ficam fora do escopo e são exclusão explícita na functional-spec.
 
 ## Referências
 
@@ -158,3 +218,9 @@ papel de cliente.
 - [RFC-003](RFC-003-nuvem-e-limitacoes-do-learner-lab.md): restrições do lab (L2–L8).
 - HTTP API JWT authorizers: https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html
 - Lambda authorizers: https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-lambda-authorizer.html
+
+---
+
+**Last Updated:** 2026-12-11  
+**Status:** Accepted (aprovada em 2026-12-11; antes Draft. Questão 5, linguagem da Lambda, acrescentada no mesmo
+dia, antes da aprovação)

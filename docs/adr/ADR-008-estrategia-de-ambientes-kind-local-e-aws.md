@@ -151,6 +151,8 @@ onde custam zero.
   localmente; RDS MySQL na AWS).
 - **ADR-007:** Autenticação de sistemas externos por HMAC. O segredo HMAC passa a ser entregue à aplicação como
   Secret do Kubernetes, sem mudança na decisão.
+- **ADR-009:** API Gateway e padrão de comunicação da fase 3. Na AWS, a exposição por Classic LB público é
+  substituída por API Gateway HTTP API + VPC Link + NLB interno; o restante desta decisão continua valendo.
 
 ## References
 

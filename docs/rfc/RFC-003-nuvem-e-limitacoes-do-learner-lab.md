@@ -1,10 +1,16 @@
-# RFC-003: nuvem da fase 3 e limitações do AWS Learner Lab
+# RFC 003: Nuvem da fase 3 e limitações do AWS Learner Lab
 
-**Status:** Draft — requer validação humana
-**Data:** 2026-12-09
-**Autor:** Santiago Silvestre (redação assistida)
-**Natureza:** RFC de discovery da plataforma; não autoriza implementação. Decisões que dela saírem são registradas em
-ADR (ADR-009, ADR-010) e detalhadas nas specs SDD de cada passo.
+**Status:** Accepted  
+**Date:** 2026-12-09  
+**Author:** Santiago Silvestre (redação assistida)  
+**Approved by:** Santiago Silvestre, 2026-12-11  
+**Affected areas:** infraestrutura AWS (EKS, RDS, API Gateway, Lambda), pipelines dos 4 repositórios  
+**Related decisions:** ADR-008, ADR-009, ADR-010, RFC-004
+
+---
+
+> **Natureza:** RFC de discovery da plataforma; não autoriza implementação. Decisões arquiteturais que dela saírem
+> são registradas em ADR (ADR-009, ADR-010) e detalhadas nas specs SDD de cada passo.
 
 ## Objetivo
 
@@ -32,7 +38,7 @@ outra nuvem) foram descartadas por custo e por exigirem cartão de crédito de c
 | L1 | Credenciais temporárias (STS) que expiram a cada sessão (~4 h) | Fase 2 (ADR-008) | Pipelines usam secrets **no nível da GitHub Organization**, atualizados 1 vez por sessão para os 4 repositórios |
 | L2 | `iam:CreateRole` negado; só existe a `LabRole` | `AccessDenied` no CloudShell | Lambda e node group usam a `LabRole`; **não há OIDC do GitHub** (exige role própria) |
 | L3 | Trust da `LabRole` inclui `lambda.amazonaws.com` | `get-role` | Lambda é viável sem role nova |
-| L4 | Lambda dentro de VPC funciona, mas sem IP público | Teste na VPC padrão, HTTP 200 | Lambda nas **subnets privadas** (com NAT) para alcançar RDS e Secrets Manager/SSM |
+| L4 | Lambda dentro de VPC funciona, mas sem IP público | Teste na VPC padrão, HTTP 200 | Lambda nas **subnets privadas** (com NAT) para alcançar RDS e SSM |
 | L5 | HTTP API + integração Lambda funcionam | Quick create, `ok fase 3`, HTTP 200 | API Gateway do tipo **HTTP API** |
 | L6 | VPC Link existe só em `use1-az1` e `use1-az2`; **`use1-az3` recusa** (mesma AZ que já recusa EKS) | `create-vpc-link` | Subnets definidas por **AZ ID**, não por nome (o nome é embaralhado por conta) |
 | L7 | VPC Link do HTTP API só aceita **NLB/ALB**; o Service `LoadBalancer` da fase 2 criou um Classic LB | Documentação + fase 2 | Exposição da app muda no passo 5 (ver RFC-004 e ADR-009) |
@@ -108,13 +114,29 @@ ordem app → LB → banco → cluster. O New Relic é externo à AWS e não con
 | Vazamento de conta/e-mail em logs públicos (repos públicos) | Não imprimir `get-caller-identity` nem ARNs na pipeline; mascarar outputs |
 | Lambda dentro da VPC sem saída para APIs da AWS | Subnets privadas com rota para o NAT (L4) |
 
-## Decisões pendentes (para o Santiago)
+## Decisões (aprovadas por Santiago Silvestre em 2026-12-11)
 
-1. Aprovar a **Opção D** (um único ambiente `hml`), conforme a confirmação dos avaliadores.
-2. Confirmar o SSM Parameter Store (gratuito) como cofre de segredos da Lambda, em vez do Secrets Manager
-   (US$ 0,40/segredo/mês, com rotação automática que o projeto não usa).
-3. Decidir onde documentar a tabela de restrições L1–L12 de forma permanente: nesta RFC (recomendado, porque é o
-   registro de discovery) ou num apêndice da ADR-008.
+1. **Topologia:** Opção D, um único ambiente `hml`, conforme a confirmação dos avaliadores (2026-12-09).
+2. **Cofre de segredos da Lambda:** SSM Parameter Store `SecureString`, nível padrão, em vez do AWS Secrets Manager.
+   - Os dois criptografam com KMS e funcionam no lab (L8). A diferença real é que o Secrets Manager oferece rotação
+     automática e integração com o RDS, cobrando US$ 0,40 por segredo/mês mais as leituras.
+   - A rotação não traz ganho aqui: o ambiente é recriado a cada sessão do lab (`destroy` ao fim de cada uma), e a
+     rotação gerenciada exige uma Lambda de rotação com role própria, que o lab não permite criar (L2).
+   - Cada segredo novo (por exemplo, um por emissor de token, RFC-004) não custa nada a mais no SSM.
+   - **Evolução futura:** migrar para o Secrets Manager se houver um ambiente de produção duradouro ou exigência de
+     rotação periódica. A troca é local à Lambda e ao Terraform do parâmetro, sem efeito em domínio ou contratos.
+   - Os segredos da aplicação no EKS continuam em Secret do Kubernetes, alimentado pelo environment `hml`
+     ([ADR-010](../adr/ADR-010-repositorios-e-ci-cd-da-fase-3.md)).
+3. **Restrições L1–L12:** ficam documentadas de forma permanente nesta RFC, que é o registro de discovery; a ADR-008
+   não recebe apêndice.
+
+## Consequências
+
+- A pipeline e o Terraform da fase 3 são desenhados para um único ambiente `hml`. Acrescentar `prod` segue a Opção B.
+- O Terraform da Lambda cria parâmetros `SecureString` no SSM; nenhum segredo vai para `tfvars` versionado nem para
+  log.
+- A Lambda precisa de rota de saída (NAT, L4) para ler o SSM a partir das subnets privadas.
+- Mudanças nas restrições do lab (por exemplo, numa conta nova) atualizam a tabela L1–L12 desta RFC.
 
 ## Referências
 
@@ -124,3 +146,8 @@ ordem app → LB → banco → cluster. O New Relic é externo à AWS e não con
 - [RFC-004](RFC-004-autenticacao-de-cliente-por-cpf.md): autenticação por CPF.
 - AWS Pricing Calculator: https://calculator.aws/
 - AZ IDs: https://docs.aws.amazon.com/ram/latest/userguide/working-with-az-ids.html
+
+---
+
+**Last Updated:** 2026-12-11  
+**Status:** Accepted (aprovada em 2026-12-11; antes Draft)
