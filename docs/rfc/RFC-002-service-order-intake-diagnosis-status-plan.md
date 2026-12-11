@@ -1,7 +1,16 @@
-# RFC-002: consolidação de entrada, diagnóstico e status da Service Order
+# RFC 002: Consolidação de entrada, diagnóstico e status da Service Order
 
-**Status:** Draft — requer validação humana
-**Natureza:** RFC de discovery; não autoriza implementação nem altera features aprovadas
+**Status:** Implemented  
+**Date:** 2026-08-20  
+**Author:** Matheus Apostulo  
+**Approved by:** —  
+**Affected areas:** `servicelifecycle` (`serviceorder`, `technician`)  
+**Related decisions:** AD-010 (`statusSnapshot`, `docs/Architecture-Decisions.md`)
+
+---
+
+> **Natureza:** RFC de discovery; não autoriza implementação nem altera features aprovadas. As decisões foram
+> implementadas pelas quatro features listadas em "Consequências", seguindo o gate SDD.
 
 ## Objetivo
 
@@ -74,30 +83,40 @@ Execution. Para estados simultâneos, prevalece a fase ativa mais avançada:
 A resposta unificada da Service Order deve expor `statusSnapshot` e as Service Executions. Assim, por exemplo, uma SO
 pode estar genericamente `IN_PROGRESS` enquanto uma execução específica permanece `AWAITING_ITEMS`.
 
-## Decisões pendentes
+## Decisões
 
-- confirmar o nome `initialAssessment` e se o campo será obrigatório;
-- decidir se `diagnosisAssigneeId` será obrigatório antes de realizar o diagnóstico;
-- definir se `diagnosedByTechnicianId` virá da identidade autenticada ou, provisoriamente, do request;
-- definir o estado final da SO quando todas as execuções forem rejeitadas;
-- confirmar o mapeamento de execução `READY` para o snapshot genérico `IN_PROGRESS`.
+Resolvidas nas specs funcionais aprovadas por Matheus Apostulo em 2026-08-22:
 
-## Próximos passos, após aprovação
+1. **`initialAssessment`:** nome confirmado; obrigatório na criação da Service Order, com texto não vazio
+   ([service-order-initial-assessment](../features/servicelifecycle/service-order-initial-assessment/functional-spec.md)).
+2. **`diagnosisAssigneeId`:** registrar um Diagnosis exige a atribuição prévia
+   ([assign-diagnosis-assignee](../features/servicelifecycle/assign-diagnosis-assignee/functional-spec.md)).
+3. **`diagnosedByTechnicianId`:** provisoriamente obrigatório no request do diagnóstico, como autoria declaratória,
+   não como identidade autenticada; `diagnosedAt` não é aceito do chamador
+   ([diagnosis-authorship](../features/servicelifecycle/diagnosis-authorship/functional-spec.md)).
+4. **Todas as execuções rejeitadas:** a Service Order fica `COMPLETED`
+   ([service-order-status-projection](../features/servicelifecycle/service-order-status-projection/functional-spec.md)).
+5. **Execução `READY`:** mapeada para o snapshot genérico `IN_PROGRESS` (mesma spec do item 4).
 
-1. Atualizar o Miro de forma aditiva, preservando o histórico do desenho atual.
-2. Abrir specs funcionais independentes para:
-   - triagem inicial da Service Order;
-   - atribuição do responsável pelo diagnóstico;
-   - autoria do diagnóstico;
-   - correção da projeção de status da Service Order.
-3. Seguir os gates SDD de cada feature antes de alterar domínio, persistência ou contratos HTTP.
-4. Atualizar OpenAPI, Postman, migrations e testes somente nas features aprovadas.
+## Consequências
 
-Não se recomenda incluir este detalhamento em `docs/Architecture-Decisions.md`: ainda são decisões funcionais em
-discovery, e a separação por tema evita misturá-las às decisões arquiteturais já consolidadas.
+- As quatro features foram implementadas na ordem do
+  [plano integrado](../features/servicelifecycle/service-order-intake-diagnosis-status/implementation-plan.md) e
+  entregues no PR #23 (2026-08-23), com OpenAPI, Postman, migrations aditivas e testes.
+- A estratégia de `statusSnapshot` foi ratificada na AD-010 de `docs/Architecture-Decisions.md`.
+- A autoria do diagnóstico continua declaratória até existir identidade autenticada aplicável; o risco ficou
+  registrado na revisão de segurança da feature.
+- Este detalhamento não foi incluído em `docs/Architecture-Decisions.md`: são decisões funcionais, e a separação por
+  tema evita misturá-las às decisões arquiteturais consolidadas.
 
-## Referências no Miro
+## Referências
 
 - [Service Order](https://miro.com/app/board/uXjVH9faCu4=/?moveToWidget=3458764678560725739)
 - [Ubiquitous Language](https://miro.com/app/board/uXjVH9faCu4=/?moveToWidget=3458764679684049703)
 - [Requirements and Refinement](https://miro.com/app/board/uXjVH9faCu4=/?moveToWidget=3458764679721508363)
+
+---
+
+**Last Updated:** 2026-12-11  
+**Status:** Implemented (aceita e implantada; decisões registradas e formato alinhado ao `RFC-template.md` em
+2026-12-11)
