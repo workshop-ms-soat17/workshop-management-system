@@ -962,7 +962,10 @@ A" na agenda de cada cliente x o endereço da filial.
 
 Dois cofres de segredos da AWS. O Secrets Manager cobra US$ 0,40/segredo/mês e tem rotação automática; o Parameter
 Store `SecureString` é criptografado (KMS) e gratuito no nível padrão. `--force-delete-without-recovery` apaga sem a
-lixeira de 7–30 dias. Ambos funcionam no Learner Lab.
+lixeira de 7–30 dias. Ambos funcionam no Learner Lab. **Rotação** = trocar a senha periodicamente para que um
+vazamento perca a validade; o Secrets Manager faz isso sozinho, mas exige Lambda de rotação com role própria (o lab
+não permite). Decisão: SSM para a Lambda
+([RFC-003](../rfc/RFC-003-nuvem-e-limitacoes-do-learner-lab.md), decisão 2, 2026-12-11).
 
 ### OIDC do GitHub Actions
 
@@ -984,10 +987,20 @@ juntos e não haver *drift*. Documento acoplado ao código (spec, OpenAPI, Postm
 transversal (RFC, ADR, diagramas) fica num lugar central, no projeto o `docs/` da app. Analogia: o manual colado no
 elevador x o regulamento da rede guardado na sede.
 
+### Runtime e cold start (Lambda)
+
+**Runtime** é o ambiente que executa o código da função numa linguagem (Python, Java, Node…). No runtime
+**gerenciado**, a AWS mantém a linguagem atualizada; no runtime **próprio** (`provided.al2023`, usado por Go), você
+entrega um binário. **Cold start** é o atraso da primeira chamada depois de a função ficar ociosa: a AWS cria o
+ambiente e carrega a linguagem antes de executar. Analogia: ligar o elevador hidráulico de manhã antes do primeiro
+carro. Ver [RFC-004, Questão 5](../rfc/RFC-004-autenticacao-de-cliente-por-cpf.md).
+
 ### RFC (Request for Comments)
 
 Documento de *discovery* que compara opções para um problema ainda aberto e pede revisão antes de decidir. Nasce
-`Draft`; o que for decidido vira ADR (a "ata"), e o detalhe de implementação vai para a spec SDD. Analogia: o
+`Draft`; decisões arquiteturais significativas (difíceis de reverter, que afetam vários módulos/repositórios ou com
+trade-off real) viram ADR (a "ata"); decisões pequenas e locais ficam registradas na própria RFC (ex.: SSM como
+cofre da Lambda, na RFC-003). O detalhe de implementação vai para a spec SDD. Analogia: o
 orçamento com alternativas que o cliente analisa antes de aprovar. Ex.:
 [RFC-004](../rfc/RFC-004-autenticacao-de-cliente-por-cpf.md).
 
@@ -1029,3 +1042,43 @@ Permite trocar a ferramenta de monitoramento sem reinstrumentar a app. Alternati
 NRQL é a linguagem de consulta do New Relic, parecida com SQL (`SELECT count(*) FROM Log WHERE ... FACET status`),
 usada em dashboards e alertas. **Monitor sintético** é um robô do New Relic que chama uma URL de tempos em tempos e
 alerta se ela parar de responder (uptime). Analogia: o cliente-oculto que liga para a oficina a cada minuto.
+
+### Remote (`origin`, `upstream`)
+
+Apelido local para o endereço de um repositório remoto. Por convenção, `origin` é o seu repositório principal e
+`upstream` é o repositório de onde o seu veio. Renomear um remote só muda o apelido no seu PC, nada no GitHub. Depois
+do passo 2: `origin` = Organization `workshop-ms-soat17`, `upstream` = repositório do grupo (só leitura, para trazer
+mudanças dos colegas), `fork-fase2` = fork antigo. Analogia: os contatos salvos na agenda da oficina.
+
+### Repositório novo com histórico x fork
+
+Um fork fica ligado ao original (*fork network*): o PR aponta para o original por padrão e o Actions começa
+desligado. Enviar as branches para um repositório **vazio** recria todos os commits (autores, datas, mensagens) sem
+esse vínculo. Analogia: a franquia amarrada à marca-mãe x a oficina própria que copiou o prontuário dos carros.
+Escolhido no passo 2 (opção B).
+
+### `git subtree split`
+
+Cria uma branch só com o histórico de uma pasta, que vira a raiz. Foi assim que `infra/aws/cluster` e
+`infra/aws/database` viraram os repositórios `workshop-infra-k8s` e `workshop-infra-db` levando os commits da fase
+2. Analogia: tirar do arquivo geral só as fichas de um elevador e montar a pasta dele.
+
+### Ruleset e required status check
+
+Forma atual de proteção de branch no GitHub: um conjunto de regras (exigir PR, bloquear force push e deleção, exigir
+check verde) aplicado a um padrão de branch. No plano Free, só em repositório público e só no nível do repositório.
+**Required status check** é um job (aqui, `Quality gate`) que precisa estar verde para liberar o merge; só aparece
+para escolha depois de rodar uma vez. Com a lista de exceções (*bypass list*) vazia, nem o owner pula a regra.
+
+### Visibilidade de pacote no GHCR e `ImagePullBackOff`
+
+Numa Organization, a imagem publicada no [GHCR](#ghcr) nasce **privada** (no fork pessoal ela herdou a visibilidade
+pública do repositório). Sem `imagePullSecrets`, o cluster baixa sem login, recebe 401 e o pod fica em
+`ErrImagePull` → `ImagePullBackOff`: tenta de novo em intervalos cada vez maiores. Correção do passo 2: tornar o
+pacote público. Analogia: a peça presa num almoxarifado trancado, com o mecânico parado esperando.
+
+### Maven Wrapper (`./mvnw`)
+
+Script que, no começo do build, baixa a versão exata do Maven definida em `.mvn/wrapper/maven-wrapper.properties`, para
+o projeto não depender de um Maven instalado. Se o download do Maven Central falhar (instabilidade de rede do runner),
+o build cai em segundos com `wget: Failed to fetch`, sem relação com o código: basta **Re-run failed jobs**.

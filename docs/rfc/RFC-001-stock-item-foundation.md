@@ -1,10 +1,21 @@
-# RFC-001 — Fundação de Stock Item
+# RFC 001: Fundação de Stock Item
 
-| Campo | Valor |
-|---|---|
-| Status | Accepted |
-| Data | 2026-08-15 |
-| Contextos | Stock & Procurement; Service Lifecycle |
+**Status:** Implemented  
+**Date:** 2026-08-08  
+**Author:** Matheus Apostulo  
+**Approved by:** —  
+**Affected areas:** `stockprocurement`, `servicelifecycle`  
+**Related decisions:** —
+
+---
+
+> **Natureza:** RFC de discovery do domínio de estoque. O primeiro incremento foi especificado e implementado em
+> `docs/features/stockprocurement/stock-domain-foundation/`; as demais entregas exigem specs próprias.
+
+## Objetivo
+
+Definir o modelo de Stock Item e a fronteira entre Stock & Procurement e Service Lifecycle, delimitando o escopo do
+primeiro incremento.
 
 ## Contexto
 
@@ -25,16 +36,6 @@ orçamento e execução. O modelo anterior tratava `Stock` como aggregate com ID
 - O primeiro incremento persiste somente a quantidade disponível inicial; contador reservado, nível mínimo e demais
   dados de inventário nascem com as features que implementarem seus comportamentos.
 
-## Entregas separadas
-
-- operações de inventário e baixo estoque;
-- ciclo de Stock Reservation;
-- integração de Stock Requirement e Estimate;
-- Procurement e Purchase Order;
-- revisão e versionamento de Estimate.
-
-Essas entregas estão rastreadas em `docs/backlog.md` e exigirão suas próprias specs quando priorizadas.
-
 ## Consequências
 
 - o scaffolding `/api/parts` poderá ser substituído sem compatibilidade;
@@ -42,8 +43,24 @@ Essas entregas estão rastreadas em `docs/backlog.md` e exigirão suas próprias
 - a consulta ampla será uma operação de coleção com filtros opcionais, não um endpoint diferente para cada filtro;
 - as decisões permanecem válidas mesmo que a implementação seja dividida em várias features.
 
+## Próximos passos
+
+Entregas separadas, rastreadas em `docs/backlog.md`, que exigirão suas próprias specs quando priorizadas:
+
+- operações de inventário e baixo estoque;
+- ciclo de Stock Reservation;
+- integração de Stock Requirement e Estimate;
+- Procurement e Purchase Order;
+- revisão e versionamento de Estimate.
+
 ## Referências
 
 - `docs/features/stockprocurement/stock-domain-foundation/functional-spec.md`;
 - `docs/backlog.md`;
 - [Ubiquitous Language no Miro](https://miro.com/app/board/uXjVH9faCu4=/?moveToWidget=3458764679684049703).
+
+---
+
+**Last Updated:** 2026-12-11  
+**Status:** Implemented (aceita e implantada; formato alinhado ao `RFC-template.md` em 2026-12-11, sem mudança de
+conteúdo)

@@ -1,9 +1,15 @@
-# RFC-005: observabilidade com New Relic
+# RFC 005: Observabilidade com New Relic
 
-**Status:** Draft — requer validação humana
-**Data:** 2026-12-09
-**Autor:** Santiago Silvestre (redação assistida)
-**Natureza:** RFC de discovery; não autoriza implementação. A instrumentação passa pelo gate SDD no passo 6.
+**Status:** Accepted  
+**Date:** 2026-12-09  
+**Author:** Santiago Silvestre (redação assistida)  
+**Approved by:** Santiago Silvestre, 2026-12-11  
+**Affected areas:** aplicação (logs, agente APM), cluster EKS, dashboards e alertas no New Relic  
+**Related decisions:** ADR-006, RFC-002
+
+---
+
+> **Natureza:** RFC de discovery; não autoriza implementação. A instrumentação passa pelo gate SDD no passo 6.
 
 ## Objetivo
 
@@ -103,9 +109,17 @@ Contadores e timers são registrados no Micrometer e exportados (registro OTLP/N
 - ✅ Métrica é mais barata que log para consultar em grande volume.
 - ❌ Mais uma dependência e configuração; para o volume do projeto, o ganho não compensa agora.
 
-**Ponto a confirmar:** os nomes "Diagnóstico, Execução, Finalização" do enunciado precisam ser mapeados para os
-status reais (`IN_DIAGNOSIS`, `IN_PROGRESS`, `COMPLETED`/`DELIVERED`, segundo a RFC-002 e o código). O mapeamento vai
-para a functional-spec do passo 6.
+**Mapeamento dos status:** os nomes "Diagnóstico, Execução, Finalização" do enunciado seguem o mapeamento que o
+código já usa para os 6 estados nominais da fase 2, em `ServiceOrderStatusLabel.from(ServiceOrderStatus)`:
+
+| Painel do enunciado | Rótulo | `ServiceOrderStatus` |
+|---|---|---|
+| Diagnóstico | `DIAGNOSTICO` | `IN_DIAGNOSIS` |
+| Execução | `EXECUCAO` | `IN_PROGRESS`, `AWAITING_ITEMS` |
+| Finalização | `FINALIZADA` | `COMPLETED` (até virar `DELIVERED`, que é o rótulo `ENTREGUE`) |
+
+Usar o mesmo mapeamento evita que a API e os dashboards contem o mesmo status de dois jeitos. O detalhe do cálculo
+(início e fim de cada janela) vai para a functional-spec do passo 6.
 
 ## Questão 5: healthcheck, uptime e alertas
 
@@ -134,13 +148,30 @@ que filtram pelo nome da app.
 | Dados pessoais em log/trace | Regra da Questão 3; revisar atributos capturados pelo agente (parâmetros de requisição desligados) |
 | Ambiente destruído a cada sessão apaga o histórico do cluster | O histórico fica no New Relic (externo); prints dos dashboards para o vídeo |
 
-## Decisões pendentes (para o Santiago)
+## Decisões (aprovadas por Santiago Silvestre em 2026-12-11)
 
-1. Aprovar **1A** (agente Java do New Relic), com OpenTelemetry como alternativa registrada.
-2. Aprovar **4A** (eventos de negócio como log estruturado) para os dashboards.
-3. Escolher o formato de log estruturado (`ecs` ou `logstash`). Recomendação: `ecs`, que tem nomes de campo
-   padronizados.
-4. Confirmar o mapeamento dos status do enunciado para os status do código.
+1. **APM, traces e latência: 1A.** Agente Java do New Relic na imagem (`-javaagent`), sem código de domínio, com
+   "logs in context" (`trace.id`/`span.id`). OpenTelemetry (1B) fica como alternativa se for preciso trocar de
+   fornecedor.
+2. **CPU e memória:** integração Kubernetes do New Relic (`nri-bundle`, Helm) no namespace `newrelic`, com a chave
+   de licença em Secret (Questão 2).
+3. **Métricas de negócio: 4A.** Eventos de negócio como linhas de log estruturado, escritas por um listener na
+   infraestrutura; dashboards em NRQL sobre os logs. Micrometer (4B) não compensa no volume do projeto.
+4. **Formato de log: `ecs`** (`logging.structured.format.console=ecs`), nativo do Spring Boot e com nomes de campo
+   padronizados; sem dependência nova.
+5. **Mapeamento dos status:** o de `ServiceOrderStatusLabel` (tabela da Questão 4), o mesmo que a API já expõe.
+6. **Uptime e alertas:** monitor sintético *ping* na rota de health pública e alertas NRQL por e-mail (Questão 5),
+   com o monitor pausado fora das sessões do lab.
+
+## Consequências
+
+- O passo 6 abre a spec SDD da observabilidade: agente na imagem, `nri-bundle`, logs `ecs`, eventos novos de
+  abertura de OS e mudança de status publicados pelos casos de uso, listener de log, dashboards, monitor e alertas.
+- A imagem da app passa a carregar o agente do New Relic; a chave de licença nunca entra em repositório nem em
+  `values.yaml` versionado.
+- O domínio continua sem dependência de observabilidade; a instrumentação fica na infraestrutura.
+- A instrumentação fica amarrada ao New Relic; trocar de ferramenta exige trocar o agente (1B registrada).
+- Os limites do plano gratuito e as permissões do `nri-bundle` no EKS do lab são validados no início do passo 6.
 
 ## Referências
 
@@ -149,3 +180,9 @@ que filtram pelo nome da app.
 - New Relic Java agent: https://docs.newrelic.com/docs/apm/agents/java-agent/
 - New Relic Kubernetes integration: https://docs.newrelic.com/docs/kubernetes-pixie/kubernetes-integration/
 - Spring Boot structured logging: https://docs.spring.io/spring-boot/reference/features/logging.html
+
+---
+
+**Last Updated:** 2026-12-11  
+**Status:** Accepted (aprovada em 2026-12-11; antes Draft. Mapeamento dos status alinhado a
+`ServiceOrderStatusLabel` no registro da aprovação)

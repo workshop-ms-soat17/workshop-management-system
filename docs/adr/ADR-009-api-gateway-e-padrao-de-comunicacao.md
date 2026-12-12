@@ -1,11 +1,8 @@
 # ADR 009: API Gateway e padrão de comunicação da fase 3
 
-**Status:** Proposed
-
-**Date:** 2026-12-09
-
-**Deciders:** Santiago Silvestre
-
+**Status:** Accepted  
+**Date:** 2026-12-09  
+**Deciders:** Santiago Silvestre  
 **Affected By:** plataforma (borda HTTP, exposição da app no EKS, Lambda de autenticação); `identity` (validação de
 token, ver RFC-004); nenhum outro bounded context muda de comportamento
 
@@ -41,8 +38,8 @@ A decisão precisa:
 
 ### Option 1: HTTP API + VPC Link + NLB interno ✅ SELECIONADO
 
-Um HTTP API (um por ambiente; hoje só `hml`) com duas rotas principais: `POST /auth/customer` → integração Lambda, e `ANY /api/{proxy+}`
-(mais a rota de health) → VPC Link → **NLB interno** na frente do Service da app no namespace do ambiente. A app
+Um HTTP API (um por ambiente; hoje só `hml`) com duas rotas principais: `POST /auth/customer` → integração Lambda,
+e `ANY /api/{proxy+}` (mais a rota de health) → VPC Link → **NLB interno** na frente do Service da app no namespace do ambiente. A app
 deixa de ter endereço público.
 
 - ✅ Mais barato e simples dos tipos de API Gateway; testado no lab.
@@ -135,11 +132,12 @@ seus componentes já foram validados no lab, exceto a criação do NLB, que fica
 
 ## Approval Checklist
 
-- [ ] HTTP API + VPC Link + NLB interno aprovado por Santiago Silvestre.
+- [x] HTTP API + VPC Link + NLB interno aprovado por Santiago Silvestre em 2026-12-11.
 - [ ] Criação do NLB interno validada no lab (passo 5).
 
 ---
 
-**Last Updated:** 2026-12-09
-**Decision Maker:** Santiago Silvestre
-**Status:** Proposed — aguardando revisão
+**Last Updated:** 2026-12-11  
+**Decision Maker:** Santiago Silvestre  
+**Status:** Accepted — aprovada por Santiago Silvestre em 2026-12-11; a forma de criar o NLB interno (anotação do
+Service ou Terraform) ainda será validada no passo 5, sem mudar a decisão

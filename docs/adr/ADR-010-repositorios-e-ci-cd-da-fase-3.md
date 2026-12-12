@@ -1,11 +1,8 @@
 # ADR 010: Repositórios, CI/CD e local da documentação na fase 3
 
-**Status:** Proposed
-
-**Date:** 2026-12-09
-
-**Deciders:** Santiago Silvestre
-
+**Status:** Accepted  
+**Date:** 2026-12-09  
+**Deciders:** Santiago Silvestre  
 **Affected By:** plataforma (repositórios, pipelines, Terraform, environments, documentação); nenhum bounded context
 muda de comportamento
 
@@ -124,8 +121,12 @@ a partir da `dev`.
 - **State:** um bucket S3 por conta de lab (nome derivado do número da conta, guardado como *variable* da
   Organization), uma chave de state por repositório, e `use_lockfile` para impedir dois `apply` ao mesmo
   tempo.
-- **Segredos da app e da Lambda** (senha do banco, segredos JWT, chave do New Relic): secrets do environment `hml` ou SSM,
-  nunca em `tfvars` versionado. Nenhuma pipeline imprime ARN ou número da conta (logs públicos).
+- **Segredos** (senha do banco, segredos JWT, chave do New Relic), nunca em `tfvars` versionado:
+  - **Lambda:** SSM Parameter Store `SecureString`
+    ([RFC-003](../rfc/RFC-003-nuvem-e-limitacoes-do-learner-lab.md), decisão 2);
+  - **app no EKS:** secrets do environment `hml`, entregues ao pod como Secret do Kubernetes.
+
+  Nenhuma pipeline imprime ARN ou número da conta (logs públicos).
 
 ### Local da documentação de arquitetura
 
@@ -208,15 +209,16 @@ de peças novas, validar no ambiente real antes de promover, sem dependência ci
 ## Approval Checklist
 
 - [x] Documentação transversal no repositório da app (Option D2), decidida por Santiago Silvestre em 2026-12-09.
-- [ ] Divisão em 4 repositórios e dependências aprovadas por Santiago Silvestre.
+- [x] Divisão em 4 repositórios e dependências aprovadas por Santiago Silvestre em 2026-12-11.
 - [x] Nomes de branch `dev`/`main` (os já usados pelo projeto), decididos por Santiago Silvestre em 2026-12-09.
 - [x] Ambiente único `hml`: suficiente para a avaliação, confirmado pelos avaliadores ao Santiago Silvestre em
       2026-12-09.
 - [x] Deploy automático na `main` e manual na `dev`, decidido por Santiago Silvestre em 2026-12-09.
-- [ ] Nomes dos repositórios confirmados.
+- [x] Nomes dos repositórios confirmados por Santiago Silvestre em 2026-12-11 (conferidos com os 4 repositórios
+      públicos da Organization `workshop-ms-soat17`).
 
 ---
 
-**Last Updated:** 2026-12-09
-**Decision Maker:** Santiago Silvestre
-**Status:** Proposed — aguardando revisão (item D2 já decidido)
+**Last Updated:** 2026-12-11  
+**Decision Maker:** Santiago Silvestre  
+**Status:** Accepted — aprovada por Santiago Silvestre em 2026-12-11 (antes Proposed, com o item D2 já decidido)
