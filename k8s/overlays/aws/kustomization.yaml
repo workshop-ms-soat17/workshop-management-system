@@ -2,7 +2,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Created by the Terraform "database" stack (infra/aws/database) before anything here is applied.
+# Created by the workshop-infra-db repository (Terraform) before anything here is applied.
 namespace: workshop
 
 resources:
@@ -15,7 +15,7 @@ resources:
 # deployed through "kustomize edit set image".
 images:
   - name: workshop-management-system
-    newName: ghcr.io/santiagosilvestre/workshop-management-system
+    newName: ghcr.io/workshop-ms-soat17/workshop-management-system
     newTag: 37bd708cc42dbbfae749533a1f5ebe9ec3ba4053
 
 secretGenerator:

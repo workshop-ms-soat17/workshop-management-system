@@ -121,6 +121,10 @@ a partir da `dev`.
 - **State:** um bucket S3 por conta de lab (nome derivado do número da conta, guardado como *variable* da
   Organization), uma chave de state por repositório, e `use_lockfile` para impedir dois `apply` ao mesmo
   tempo.
+  > **Nota de implementação (2026-12-12):** o nome do bucket manteve o **sufixo aleatório** da fase 2
+  > (`workshop-tfstate-<8 hex>`), e não o número da conta. *Variables* aparecem sem máscara nos logs públicos, e o
+  > número da conta não pode aparecer neles (seção "Consequências"). O resto da decisão não muda. Registrado na
+  > feature `terraform-pipeline-delivery`, decisão D12.
 - **Segredos** (senha do banco, segredos JWT, chave do New Relic), nunca em `tfvars` versionado:
   - **Lambda:** SSM Parameter Store `SecureString`
     ([RFC-003](../rfc/RFC-003-nuvem-e-limitacoes-do-learner-lab.md), decisão 2);

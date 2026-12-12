@@ -106,7 +106,7 @@ consulte o [teste de carga e HPA](docs/operations/load-testing-hpa.md).
 | Entender a arquitetura (contexto, módulos, implantação, ADRs) | [Visão geral da arquitetura](docs/architecture/overview.md) |
 | Rodar localmente com Docker Compose | [Execução local com Docker Compose](docs/setup/local-docker-compose.md) |
 | Rodar no Kubernetes local com Terraform | [Ambiente Kubernetes local](docs/setup/local-kubernetes.md) |
-| Provisionar e implantar na AWS (EKS + RDS) com Terraform | [Ambiente AWS Academy](docs/setup/aws-academy.md) |
+| Provisionar e implantar na AWS (EKS + RDS) com Terraform nas pipelines | [Ambiente AWS Academy](docs/setup/aws-academy.md); infraestrutura em [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) e [`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db) |
 | Ver o HPA escalar sob carga | [Teste de carga e HPA](docs/operations/load-testing-hpa.md) |
 | Configurar variáveis de ambiente e segredos | [Configuração](docs/setup/configuration.md) |
 | Entender a pipeline e os workflows | [CI/CD](docs/operations/ci-cd.md) |
