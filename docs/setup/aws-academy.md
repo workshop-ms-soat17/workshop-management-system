@@ -1,10 +1,19 @@
 # Ambiente AWS Academy (EKS + RDS + Terraform)
 
 Este guia leva a mesma imagem e os mesmos manifestos base do [ambiente local](local-kubernetes.md) para a AWS, dentro
-do **AWS Academy Learner Lab**. O Terraform cria a rede, o cluster EKS e o banco RDS MySQL; o Kustomize implanta a
-aplicação, que fica acessível por um load balancer liberado só para o seu IP. O desenho está na
-[visão geral da arquitetura, seção 4.2](../architecture/overview.md#42-aws-academy-eks--rds), e a decisão de ter os
-dois ambientes, na [ADR-008](../adr/ADR-008-estrategia-de-ambientes-kind-local-e-aws.md).
+do **AWS Academy Learner Lab**. Desde a fase 3, a infraestrutura mora em dois repositórios próprios, e o Terraform
+roda nas pipelines deles (ADR-010):
+
+| Repositório | Cria |
+| --- | --- |
+| [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) | Rede (VPC, subnets, NAT), cluster EKS, node group e `metrics-server` |
+| [`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db) | RDS MySQL, namespace `workshop` e ConfigMap/Secret `workshop-db` |
+| Este repositório (`cd-aws.yml`) | A aplicação: Kustomize do overlay `k8s/overlays/aws` e smoke test |
+
+A aplicação fica acessível por um load balancer liberado só para o seu IP. O desenho está na
+[visão geral da arquitetura, seção 4.2](../architecture/overview.md#42-aws-academy-eks--rds). A decisão de ter os dois
+ambientes está na [ADR-008](../adr/ADR-008-estrategia-de-ambientes-kind-local-e-aws.md), e a divisão em repositórios,
+na [ADR-010](../adr/ADR-010-repositorios-e-ci-cd-da-fase-3.md).
 
 > **Cada hora ligada consome crédito do lab (≈ US$ 0,29/h), e parte dos recursos continua cobrando depois que a
 > sessão expira.** Termine sempre com a [etapa 7](#7-destruir) e a conferência. O orçamento do lab é de US$ 50; se ele
@@ -12,16 +21,16 @@ dois ambientes, na [ADR-008](../adr/ADR-008-estrategia-de-ambientes-kind-local-e
 
 ## Resumo
 
-| # | Etapa | Comando principal | Tempo medido |
+| # | Etapa | Onde | Tempo medido |
 | --- | --- | --- | --- |
-| 0 | Credenciais da sessão | `aws sts get-caller-identity` | — |
-| 1 | Bucket do state (uma vez por conta) | [`infra/aws/bootstrap/README.md`](../../infra/aws/bootstrap/README.md) | < 1 min |
-| 2 | Criar rede e cluster | `terraform -chdir=infra/aws/cluster apply cluster.tfplan` | 15 a 20 min |
-| 3 | Criar o banco | `terraform -chdir=infra/aws/database apply` | ~6 min (RDS em 5m32s) |
-| 4 | Implantar a aplicação | workflow **CD AWS** ou `kubectl apply -k k8s/overlays/aws --server-side` | ~2 min |
+| 0 | Credenciais da sessão | Secrets da Organization (e `~/.aws/credentials`, se for usar `kubectl` no PC) | — |
+| 1 | Bucket do state (uma vez por conta) | [`bootstrap/README.md`](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md) do `workshop-infra-k8s`, no CloudShell | < 1 min |
+| 2 | Criar rede e cluster | `workshop-infra-k8s` → **Actions → Terraform → Run workflow** (`apply`) | 15 a 20 min |
+| 3 | Criar o banco | `workshop-infra-db` → **Actions → Terraform → Run workflow** (`apply`) | ~6 min (RDS em 5m32s) |
+| 4 | Implantar a aplicação | Este repositório → **Actions → CD AWS → Run workflow** | ~2 min |
 | 5 | Verificar | `kubectl get pods,svc,hpa -n workshop` | — |
 | 6 | Usar | Postman, Swagger, Mailpit, teste de carga | — |
-| 7 | Destruir e conferir | app → load balancer → banco → cluster | ~15 min |
+| 7 | Destruir e conferir | `destroy` do `workshop-infra-db` e depois do `workshop-infra-k8s` | ~15 min |
 
 ## Custo estimado
 
@@ -48,22 +57,23 @@ consumiria mais da metade do orçamento.
 | Item | Exigência | Como verificar |
 | --- | --- | --- |
 | Sessão do Learner Lab | **Start Lab** com a bolinha verde | Página do lab |
-| AWS CLI | v2 (`winget install -e --id Amazon.AWSCLI` no Windows) | `aws --version` |
-| Terraform | ≥ 1.10 | `terraform version` |
-| kubectl | qualquer versão recente | `kubectl version --client` |
+| Acesso à Organization | Permissão para editar secrets e variables e disparar workflows | **Settings → Secrets and variables** |
+| AWS CLI e kubectl | Só para verificar e usar o cluster pelo PC (etapas 5 e 6) | `aws --version`, `kubectl version --client` |
 | Seu IP público | Para liberar o load balancer | `(Invoke-RestMethod https://checkip.amazonaws.com).Trim()` |
 
-Os comandos rodam na raiz do repositório, no PowerShell, exceto onde indicado.
+O Terraform não precisa estar instalado no PC: ele roda nas pipelines. No PC, ele só é usado em recuperação
+(`force-unlock`, nos READMEs dos repositórios de infra).
 
 ## 0. Credenciais da sessão
 
 As credenciais do Learner Lab são [temporárias](../learning/glossario.md#credenciais-temporárias-sts): valem só
 durante a sessão e mudam a cada **Start Lab**.
 
-1. Na página do lab, **AWS Details → AWS CLI → Show** e copie o bloco inteiro para `~/.aws/credentials`
-   (`%UserProfile%\.aws\credentials` no Windows). Nunca cole esses valores em chats, issues ou commits.
-2. Defina a região uma vez: `aws configure set region us-east-1`.
-3. Confira:
+1. Na página do lab, **AWS Details → AWS CLI → Show**. Nunca cole esses valores em chats, issues ou commits.
+2. Na Organization `workshop-ms-soat17`: **Settings → Secrets and variables → Actions → Secrets**, atualize
+   `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_SESSION_TOKEN`. Uma atualização vale para os 4 repositórios.
+3. Para usar `kubectl` no PC, copie o mesmo bloco para `~/.aws/credentials` (`%UserProfile%\.aws\credentials` no
+   Windows), defina a região uma vez (`aws configure set region us-east-1`) e confira:
 
 ```powershell
 aws sts get-caller-identity --query Arn --output text    # ...assumed-role/voclabs/...
@@ -72,31 +82,29 @@ aws sts get-caller-identity --query Arn --output text    # ...assumed-role/vocla
 > Use o PC (ou o **CloudShell** do console). O terminal embutido na página do lab usa outra role, que nega tudo:
 > um `AccessDenied` ali **não** significa que o serviço está bloqueado.
 
-**Renovar quando a sessão expira:** clique **Start Lab** de novo, copie o novo bloco para `~/.aws/credentials` e, se
-for usar a pipeline, atualize também os 3 secrets `AWS_*` do environment `aws-academy` (ver [CI/CD](../operations/ci-cd.md#entrega-na-aws-cd-awsyml)).
-Com a credencial vencida, tudo falha logo no início com `ExpiredToken` ou `NoCredentials`, sem efeito parcial.
+Não crie secrets `AWS_*` no nível de um repositório ou de um environment: eles **escondem** os da Organization
+(environment > repositório > Organization), e uma credencial vencida passa a ser usada sem aviso. Com a credencial
+vencida, toda pipeline falha logo no início, com a mensagem "Start Lab and update the organization secrets", sem
+efeito parcial.
 
 ## 1. Bucket do state
 
-O state das stacks da AWS fica num bucket S3 (não na máquina), com versionamento e trava por arquivo
-([state remoto](../learning/glossario.md#state-remoto-backend-s3-e-use_lockfile)). O bucket é criado **uma vez por
-conta do lab** pela AWS CLI, e não pelo Terraform, porque a SCP do lab nega uma leitura que o provider faz. O passo a
-passo e o motivo estão em [`infra/aws/bootstrap/README.md`](../../infra/aws/bootstrap/README.md).
+O state dos dois repositórios de infra fica num bucket S3, com versionamento e trava por arquivo
+([state remoto](../learning/glossario.md#state-remoto-backend-s3-e-use_lockfile)), cada um na sua chave
+(`infra-k8s/terraform.tfstate` e `infra-db/terraform.tfstate`). O bucket é criado **uma vez por conta do lab** pela
+AWS CLI, e não pelo Terraform, porque a SCP do lab nega uma leitura que o provider faz. O passo a passo e o motivo
+estão no [`bootstrap/README.md`](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md)
+do `workshop-infra-k8s`.
 
-Guarde o nome impresso (por exemplo, `workshop-tfstate-dc4ef3e2`). Ele aparece como `<bucket>` nos comandos abaixo.
+Registre o nome impresso na variable `TF_STATE_BUCKET` da Organization, e confira a variable `AWS_REGION`
+(`us-east-1`). O nome do bucket tem sufixo aleatório, e não o número da conta, porque variables aparecem sem máscara
+nos logs públicos das pipelines.
 
 ## 2. Criar rede e cluster
 
-```powershell
-terraform -chdir=infra/aws/cluster init -backend-config="bucket=<bucket>"
-terraform -chdir=infra/aws/cluster plan "-out=cluster.tfplan"
-terraform -chdir=infra/aws/cluster apply cluster.tfplan
-```
-
-- `-backend-config` informa o bucket, que não fica fixo no código porque tem sufixo aleatório.
-- `-out` grava o plano revisado; o `apply` desse arquivo executa **exatamente** o que você leu. No PowerShell, as
-  aspas são obrigatórias: sem elas, o ponto parte o argumento e o Terraform responde `Too many command line arguments`.
-- O `plan` deve terminar em `17 to add, 0 to change, 0 to destroy`. A cobrança começa no `apply`.
+No repositório [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s): **Actions →
+Terraform → Run workflow**, branch `dev` (validação) ou `main`, `action` = `apply`. O merge de um PR na `main` faz o
+mesmo automaticamente.
 
 **Cria (17 recursos, tag `Stack = aws-cluster`):**
 
@@ -104,17 +112,19 @@ terraform -chdir=infra/aws/cluster apply cluster.tfplan
 | --- | --- |
 | VPC `10.0.0.0/16` | DNS habilitado (os nodes resolvem o endpoint do RDS) |
 | Internet Gateway | Entrada e saída da internet para as subnets públicas |
-| 2 subnets públicas | `10.0.0.0/24` (us-east-1a) e `10.0.1.0/24` (us-east-1b): load balancer e NAT |
+| 2 subnets públicas | `10.0.0.0/24` (`use1-az1`) e `10.0.1.0/24` (`use1-az2`): load balancer e NAT |
 | 2 subnets privadas | `10.0.10.0/24` e `10.0.11.0/24`: nodes e RDS, sem IP público |
-| Elastic IP + NAT Gateway | Um só NAT (em us-east-1a), para economizar crédito: saída dos nodes para a internet |
+| Elastic IP + NAT Gateway | Um só NAT (em `use1-az1`), para economizar crédito: saída dos nodes para a internet |
 | 2 route tables + 4 associações | Pública → Internet Gateway; privada → NAT |
 | Cluster EKS `workshop` | Kubernetes `1.35` (mesma versão do kind), endpoint público e privado, `upgrade_policy STANDARD`, acesso de admin para quem criou (access entry) |
 | Node group `workshop-nodes` | 2 × `t3.medium` fixos (os **pods** escalam pelo HPA; os nodes não), um por AZ, nas subnets privadas |
 | Add-on `metrics-server` | Fonte das métricas de CPU e memória do HPA |
 
+As zonas são escolhidas pelo **ID** (`use1-az1`, `use1-az2`), não pelo nome: a AWS embaralha os nomes por conta, e
+`use1-az3` não aceita EKS nem VPC Link ([nome x ID de zona](../learning/glossario.md#nome-x-id-de-zona-de-disponibilidade)).
 O cluster e os nodes usam a `LabRole` já existente no lab; a stack não cria roles de IAM (o lab proíbe).
 
-**Verificar:**
+**Verificar:** o resumo da execução mostra o nome do cluster. No PC:
 
 ```powershell
 aws eks update-kubeconfig --region us-east-1 --name workshop   # grava o contexto em ~/.kube/config
@@ -124,15 +134,13 @@ kubectl top nodes             # CPU e memória; "metrics not available yet" some
 
 ## 3. Criar o banco
 
-```powershell
-Copy-Item infra/aws/database/terraform.tfvars.example infra/aws/database/terraform.tfvars   # e preencha o bucket
-terraform -chdir=infra/aws/database init -backend-config="bucket=<bucket>"
-terraform -chdir=infra/aws/database apply
-```
+No repositório [`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db): **Actions → Terraform
+→ Run workflow**, `action` = `apply`.
 
 Esta stack lê as saídas do cluster pelo state remoto
 ([`terraform_remote_state`](../learning/glossario.md#terraform_remote_state)): VPC, subnets privadas, security group dos
-nodes e endpoint do EKS. Por isso só funciona depois da etapa 2. O `terraform.tfvars` é ignorado pelo git.
+nodes e endpoint do EKS. Por isso só funciona depois da etapa 2. Se for disparada antes, a pipeline para no início
+com "workshop-infra-k8s is not applied in this lab session", sem criar nada.
 
 **Cria (8 recursos, tag `Stack = aws-database`):**
 
@@ -141,13 +149,14 @@ nodes e endpoint do EKS. Por isso só funciona depois da etapa 2. O `terraform.t
 | Security group `workshop-rds` | Porta 3306 aceita **só** do security group dos nodes do EKS; nenhuma regra por IP |
 | DB subnet group `workshop-db` | As 2 subnets privadas |
 | Senha | `random_password` de 24 caracteres, sem caracteres especiais |
-| RDS `workshop-mysql` | MySQL `8.4`, `db.t3.micro`, 20 GiB `gp3` criptografado, sem acesso público, sem backup e sem snapshot final (ambiente descartável) |
+| RDS `workshop-mysql` | MySQL `8.4`, `db.t3.micro`, 20 GiB `gp3` criptografado, banco `workshop_hml`, sem acesso público, sem backup e sem snapshot final (ambiente descartável) |
 | Namespace `workshop` | Do Terraform, não do Kustomize: um `kubectl delete -k` nunca apaga o banco |
 | ConfigMap `workshop-db` | `DB_URL` com o endpoint do RDS e `sslMode=REQUIRED` (conexão criptografada) |
 | Secret `workshop-db` | `DB_USERNAME=workshop_user` e `DB_PASSWORD` |
 
 Os nomes `DB_URL`, `DB_USERNAME` e `DB_PASSWORD` são os mesmos do kind e do Docker Compose
-([Configuração](configuration.md)).
+([Configuração](configuration.md)). O banco se chama `workshop_hml` porque o projeto tem um ambiente único, o `hml`
+(RFC-003).
 
 **Verificar:**
 
@@ -160,9 +169,10 @@ aws rds describe-db-instances --query "DBInstances[].[DBInstanceIdentifier,DBIns
 
 ### Pela pipeline (recomendado)
 
-Com o cluster da etapa 2 de pé, dispare **Actions → CD AWS → Run workflow**. O workflow cria o banco (etapa 3), gera os
-segredos a partir do environment `aws-academy`, aplica o overlay com a imagem do commit e faz o smoke test pelo load
-balancer. Configuração e detalhes: [CI/CD](../operations/ci-cd.md#entrega-na-aws-cd-awsyml).
+Com as etapas 2 e 3 concluídas, dispare **Actions → CD AWS → Run workflow** neste repositório. O workflow confere que
+o cluster e o ConfigMap `workshop-db` existem, gera os segredos a partir do environment `hml`, aplica o overlay com a
+imagem do commit e faz o smoke test pelo load balancer. Ele não cria nem altera infraestrutura. Configuração e
+detalhes: [CI/CD](../operations/ci-cd.md#entrega-na-aws-cd-awsyml).
 
 ### Manualmente
 
@@ -189,15 +199,16 @@ kubectl apply -k k8s/overlays/aws --server-side
 kubectl rollout status deployment/workshop-app -n workshop --timeout=300s
 ```
 
-- A imagem é a do `newTag` em `k8s/overlays/aws/kustomization.yaml`: o SHA de um run verde do `cd.yml`. Para implantar
-  outro commit, troque esse valor (a imagem precisa existir no GHCR).
+- A imagem é a do `newTag` em `k8s/overlays/aws/kustomization.yaml`. Antes do deploy manual, troque esse valor pelo
+  SHA de um run verde do `cd.yml` **neste repositório da Organization** (a imagem precisa existir em
+  `ghcr.io/workshop-ms-soat17`).
 - `--server-side` não copia o Secret para a anotação `last-applied-configuration`, como faria o `apply` comum.
 
 **Cria (Kustomize, `k8s/overlays/aws`):**
 
 | Recurso | Detalhe |
 | --- | --- |
-| Deployment `workshop-app` | Imagem `ghcr.io/santiagosilvestre/workshop-management-system:<sha>`, perfil `default` **sem seeds**, mesmas probes e limites do local |
+| Deployment `workshop-app` | Imagem `ghcr.io/workshop-ms-soat17/workshop-management-system:<sha>`, perfil `default` **sem seeds**, mesmas probes e limites do local |
 | Service `workshop-app` | `LoadBalancer` (Classic Load Balancer nas subnets públicas), porta 80, com `loadBalancerSourceRanges` = seu `/32` |
 | HPA `workshop-app` | 2 a 4 pods (2 sobrevivem à perda de um node), alvo de 70% de CPU, descida após 120 s |
 | ConfigMap `workshop-app-config` e Secret `workshop-app` | Configuração e segredos da aplicação |
@@ -251,32 +262,22 @@ balancer, que distribui entre todos os pods prontos.
 
 ## 7. Destruir
 
-A ordem importa: **aplicação → conferir o load balancer → banco → cluster**.
+A ordem importa: **aplicação e banco → cluster**.
 
-```powershell
-# 1. Aplicação: remove os 9 objetos do overlay, inclusive o Service que criou o load balancer
-kubectl delete -k k8s/overlays/aws
-
-# 2. Conferir que o load balancer sumiu: as duas saídas devem ser []
-aws elb describe-load-balancers --query "LoadBalancerDescriptions[].DNSName"
-aws elbv2 describe-load-balancers --query "LoadBalancers[].DNSName"
-
-# 3. Banco (RDS, security group, namespace...): ~2 min
-terraform -chdir=infra/aws/database destroy
-
-# 4. Cluster e rede: ~12 min (node group ~8 min, EKS ~3 min, NAT ~1 min)
-terraform -chdir=infra/aws/cluster destroy
-Remove-Item infra/aws/cluster/cluster.tfplan
-```
+1. No `workshop-infra-db`: **Actions → Terraform → Run workflow**, `action` = `destroy`, `confirm` = `hml`. Ele apaga
+   o namespace `workshop` e, com ele, a aplicação e o Service que criou o load balancer. O Kubernetes só termina de
+   apagar o namespace depois que a AWS remove o load balancer. Em seguida, o RDS é apagado.
+2. No `workshop-infra-k8s`: o mesmo, com `action` = `destroy` e `confirm` = `hml`. A pipeline **recusa** o destroy
+   se o `workshop-infra-db` ainda tiver recursos ou se ainda houver um load balancer na VPC.
 
 Por que essa ordem ([recurso órfão](../learning/glossario.md#ordem-de-destroy-e-recurso-órfão)):
 
 - O load balancer é da AWS, criado pelo Kubernetes. Se o cluster sair antes, ninguém o apaga: ele continua cobrando
   e impede a remoção das subnets e da VPC (`DependencyViolation`).
-- A stack `database` usa o cluster para apagar o namespace e os objetos dentro dele. Destruída depois do cluster,
-  ela falha e deixa um state órfão, que pode esconder um RDS ainda cobrando.
+- A stack do banco usa o cluster para apagar o namespace e os objetos dentro dele. Destruída depois do cluster, ela
+  falha e deixa um state órfão, que pode esconder um RDS ainda cobrando.
 
-**Conferência final** (todas as saídas devem ser `[]`):
+**Conferência final** (no CloudShell ou no PC; todas as saídas devem ser `[]`):
 
 ```powershell
 aws eks list-clusters
@@ -284,35 +285,43 @@ aws rds describe-db-instances --query "DBInstances[].DBInstanceIdentifier"
 aws ec2 describe-nat-gateways --filter Name=state,Values=available,pending --query "NatGateways[].NatGatewayId"
 aws ec2 describe-addresses --query "Addresses[].AllocationId"
 aws ec2 describe-instances --filters Name=instance-state-name,Values=running,pending --query "Reservations[].Instances[].InstanceId"
+aws elb describe-load-balancers --query "LoadBalancerDescriptions[].DNSName"
 ```
 
 `aws eks list-clusters` responde `{"clusters": []}`. O bucket do state continua, de propósito (custa centavos);
-remova-o só quando não for mais usar a AWS, pelo console (Empty + Delete), como descrito no
-[README do bootstrap](../../infra/aws/bootstrap/README.md#remover-só-no-fim-de-tudo-depois-do-destroy-de-database-e-cluster).
+remova-o só quando não for mais usar a AWS, como descrito no
+[`bootstrap/README.md`](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md).
 
 ## Problemas comuns
 
 | Sintoma | Causa provável | O que fazer |
 | --- | --- | --- |
-| `ExpiredToken` ou `NoCredentials` | Sessão do lab expirou ou credenciais não copiadas | Etapa 0 (e os secrets do environment, se for a pipeline) |
+| Pipeline falha em "Lab credentials expired or missing" | Sessão do lab expirou ou secrets da Organization não atualizados | Etapa 0 |
+| Credencial atualizada, mas a pipeline continua com `ExpiredToken` | Um secret `AWS_*` antigo no repositório ou no environment esconde o da Organization | Apagar o secret do nível do repositório/environment |
+| "Organization variable TF_STATE_BUCKET is not set" | Etapa 1 não registrou a variable | Etapa 1 |
+| "workshop-infra-k8s is not applied in this lab session" | Banco disparado antes do cluster | Etapa 2, depois a etapa 3 |
+| `CD AWS` falha em "ConfigMap workshop-db not found" | Banco não aplicado | Etapa 3 |
+| `Error acquiring the state lock` | Uma execução cancelada deixou o lock | `force-unlock`, no README do repositório de infra |
 | `AccessDenied` no terminal da página do lab | Esse terminal usa uma role que nega tudo | Use o PC ou o CloudShell do console |
-| `Error: Too many command line arguments` no `plan` | PowerShell partiu `-out=cluster.tfplan` no ponto | Escreva `"-out=cluster.tfplan"` entre aspas |
 | `kubectl apply -k` falha com `allowed-cidr.yaml` inexistente | Arquivo do IP não criado (fail-safe) | Etapa 4, `allowed-cidr.yaml` |
 | WireMock em `ContainerCreating`, evento `FailedMount` | ConfigMap `supplier-simulator-mappings` não foi aplicado (só o `--dry-run`) | Rodar o comando completo, com `\| kubectl apply`; o pod sobe sozinho |
-| `curl` dá timeout no hostname | Seu IP mudou ou não é o do `/32` | Atualizar `allowed-cidr.yaml` e reaplicar o overlay |
+| `curl` dá timeout no hostname | Seu IP mudou ou não é o do `/32` | Atualizar o secret `AWS_ALLOWED_CIDR` (ou o `allowed-cidr.yaml`) e reimplantar |
 | "could not resolve host" logo após o deploy | DNS do load balancer ainda propagando | Esperar alguns minutos |
-| `DependencyViolation` no destroy do cluster | Load balancer órfão ainda nas subnets | Rodar o passo 1 do destroy (ou apagar o LB no console EC2 → Load Balancers) e repetir |
+| Destroy do cluster recusado por load balancer | O Service da aplicação ainda está sendo apagado | Esperar alguns minutos e repetir; se persistir, apagar o LB no console EC2 → Load Balancers |
 | Pods `Pending` depois de uma pausa longa | A sessão expirou e o lab terminou os nodes | Start Lab e `kubectl get nodes`; se os nodes não voltarem `Ready` em alguns minutos, destrua e recrie |
-| Workflow **CD AWS** não aparece em Actions | `workflow_dispatch` só aparece com o arquivo na branch padrão | Ver [CI/CD](../operations/ci-cd.md#entrega-na-aws-cd-awsyml) |
+| Workflow não aparece em Actions | `workflow_dispatch` só aparece com o arquivo na branch padrão (`dev`) | Ver [CI/CD](../operations/ci-cd.md#entrega-na-aws-cd-awsyml) |
 
 ## Segurança
 
-- `~/.aws/credentials`, `secrets.env`, `allowed-cidr.yaml` e `terraform.tfvars` são locais e ignorados pelo git. O
-  state com a senha do banco fica no bucket S3 privado e criptografado, nunca no repositório.
+- `~/.aws/credentials`, `secrets.env` e `allowed-cidr.yaml` são locais e ignorados pelo git. O state com a senha do
+  banco fica no bucket S3 privado e criptografado, nunca num repositório.
+- Os repositórios são públicos, e os logs também. As pipelines mascaram o número da conta (que aparece no ARN da
+  `LabRole` e do cluster), descartam a saída de `sts get-caller-identity` e nunca publicam o plano binário do
+  Terraform, que contém a senha do banco.
 - A conta `admin`/`changeme123`, criada por migration, existe também na AWS. Mitigação: o load balancer aceita só o
   seu `/32`, e o ambiente é destruído ao fim de cada uso.
 - A aplicação usa o usuário master do RDS (criar um usuário restrito exigiria acesso do Terraform à subnet privada).
-  Aceito para um ambiente descartável e registrado na revisão de segurança da feature.
+  Aceito para um ambiente descartável e registrado na revisão de segurança da fase 2.
 - O endpoint da API do EKS é público, mas exige credencial da conta; também aceito e registrado.
-- Na gravação de vídeos, corte as saídas que mostram o ARN (`sts get-caller-identity`, `update-kubeconfig`), que
-  contém o número da conta.
+- Na gravação de vídeos, corte as saídas locais que mostram o ARN (`sts get-caller-identity`, `update-kubeconfig`),
+  que contém o número da conta.

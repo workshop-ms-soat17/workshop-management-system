@@ -149,23 +149,25 @@ flowchart LR
 
 ### 4.2 AWS Academy (EKS + RDS)
 
-Infraestrutura provisionada na região `us-east-1` do Learner Lab. O Terraform cria a rede e o cluster
-(`infra/aws/cluster`, 17 recursos) e depois o banco e os objetos de conexão (`infra/aws/database`, 8 recursos), com o
-state num bucket S3. O Kustomize (`k8s/overlays/aws`) cria a aplicação; o load balancer é criado pela AWS a partir do
-Service `LoadBalancer`. Recursos, comandos e custo: [Ambiente AWS Academy](../setup/aws-academy.md).
+Infraestrutura provisionada na região `us-east-1` do Learner Lab, pelo Terraform rodando nas pipelines de dois
+repositórios próprios (ADR-010): [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) cria
+a rede e o cluster (17 recursos), e [`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db)
+cria o banco e os objetos de conexão (8 recursos), com o state num bucket S3. O Kustomize (`k8s/overlays/aws`, pelo
+`cd-aws.yml` deste repositório) cria a aplicação; o load balancer é criado pela AWS a partir do Service
+`LoadBalancer`. Recursos, comandos e custo: [Ambiente AWS Academy](../setup/aws-academy.md).
 
 ```mermaid
 flowchart TB
     user(["Postman / k6<br/>(só o IP liberado, /32)"])
     ghcr[("GHCR<br/>imagem :sha")]
-    tf["Terraform<br/>infra/aws/cluster + database"]
+    tf["Terraform nas pipelines<br/>workshop-infra-k8s + workshop-infra-db"]
 
     subgraph managed["Serviços gerenciados da AWS (fora da VPC)"]
         eksapi["Control plane do EKS<br/>Kubernetes 1.35"]
         s3[("S3<br/>state do Terraform")]
     end
 
-    subgraph vpc["VPC 10.0.0.0/16 · us-east-1a e us-east-1b"]
+    subgraph vpc["VPC 10.0.0.0/16 · use1-az1 e use1-az2"]
         igw["Internet Gateway"]
         subgraph pub["Subnets públicas"]
             lb["Load Balancer<br/>loadBalancerSourceRanges"]
@@ -197,7 +199,7 @@ Escolhas que o diagrama mostra:
 
 - **Nodes e RDS nas subnets privadas:** não têm IP público. Os nodes saem para a internet (imagem no GHCR) pela NAT; o
   RDS só aceita a porta 3306 vinda do security group dos nodes.
-- **Um único NAT** (em us-east-1a) para economizar crédito; se essa AZ cair, os nodes perdem a saída para a internet.
+- **Um único NAT** (em `use1-az1`) para economizar crédito; se essa AZ cair, os nodes perdem a saída para a internet.
   Aceito num ambiente descartável.
 - **Load balancer restrito a um `/32`:** a conta `admin` de bootstrap existe em todos os ambientes, então a API não fica
   aberta para a internet inteira.
@@ -207,8 +209,9 @@ Escolhas que o diagrama mostra:
 ### 4.3 Pipelines de entrega
 
 O `cd.yml` roda a cada push na branch de entrega: publica a imagem e a testa num cluster kind criado e descartado
-dentro do próprio runner. O `cd-aws.yml` é disparado manualmente, com o cluster EKS já criado: implanta no EKS a
-imagem publicada pelo `cd.yml`. Detalhes em [CI/CD](../operations/ci-cd.md).
+dentro do próprio runner. Na AWS, a infraestrutura vem antes, pelas pipelines `Terraform` dos repositórios de infra
+(`apply` automático no push na `main` ou manual a partir da `dev`). Depois, o `cd-aws.yml` é disparado manualmente e
+implanta no EKS a imagem publicada pelo `cd.yml`. Detalhes em [CI/CD](../operations/ci-cd.md).
 
 ```mermaid
 flowchart LR
@@ -220,11 +223,15 @@ flowchart LR
     image -->|"push :sha"| ghcr[("GHCR")]
     ghcr -->|"pull :sha"| deploy
 
-    dev -->|"Run workflow"| awsdb
-    subgraph cdaws["GitHub Actions: cd-aws.yml (manual)"]
-        awsdb["Terraform<br/>infra/aws/database"] --> awsapp["Kustomize<br/>k8s/overlays/aws"]
-        awsapp --> awssmoke["smoke test<br/>pelo load balancer"]
+    dev -->|"merge na main ou Run workflow"| k8s
+    subgraph infra["Repositórios de infra: Terraform (pipeline)"]
+        k8s["workshop-infra-k8s<br/>rede + EKS"] --> db["workshop-infra-db<br/>RDS + workshop-db"]
     end
+    dev -->|"Run workflow"| awsapp
+    subgraph cdaws["GitHub Actions: cd-aws.yml (manual)"]
+        awsapp["Kustomize<br/>k8s/overlays/aws"] --> awssmoke["smoke test<br/>pelo load balancer"]
+    end
+    db -.->|"pré-condição"| awsapp
     ghcr -->|"pull :sha"| awsapp
     awsapp --> eks["EKS + RDS"]
 ```
@@ -236,7 +243,7 @@ flowchart LR
 | Docker Compose | Desenvolvimento do dia a dia | `docker compose up -d --build` | [Execução local com Docker Compose](../setup/local-docker-compose.md) |
 | kind (local) | Reproduzir o Kubernetes no PC: probes, rolling update, HPA | Terraform (cluster e banco) + Kustomize | [Ambiente Kubernetes local](../setup/local-kubernetes.md) |
 | kind (pipeline) | Provar a cada push que a imagem sobe e responde | `cd.yml`, num cluster criado e descartado no runner | [CI/CD](../operations/ci-cd.md) |
-| AWS Academy | Ambiente em nuvem (EKS + RDS), acessível pela internet a partir de um IP liberado | Terraform (rede, cluster e banco) + Kustomize ou `cd-aws.yml` | [Ambiente AWS Academy](../setup/aws-academy.md) |
+| AWS Academy | Ambiente em nuvem (EKS + RDS), acessível pela internet a partir de um IP liberado | Terraform nas pipelines de `workshop-infra-k8s` e `workshop-infra-db` + `cd-aws.yml` (ou Kustomize manual) | [Ambiente AWS Academy](../setup/aws-academy.md) |
 
 Decisões que valem para todos os ambientes:
 

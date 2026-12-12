@@ -88,51 +88,57 @@ Uma execução completa leva ~6 min (meta: até 40 min).
 ## Entrega na AWS (`cd-aws.yml`)
 
 O workflow `CD AWS` (`.github/workflows/cd-aws.yml`) implanta no EKS do AWS Academy a imagem que o `cd.yml` já
-publicou. Ele é **só manual** (`workflow_dispatch`): o lab fica desligado quase sempre, e um gatilho por push falharia
-em toda execução sem sessão ativa. Antes de disparar, o cluster precisa existir na sessão atual do lab
-(`infra/aws/cluster`, etapa 2 do [guia da AWS](../setup/aws-academy.md#2-criar-rede-e-cluster)). O cluster fica fora da
-pipeline de propósito: ele leva 15 a 20 min para subir e cobra por hora, então quem decide quando ligá-lo é a pessoa,
-não um push.
+publicou. Ele implanta **só a aplicação**: desde a fase 3, a rede, o cluster e o banco pertencem aos repositórios
+[`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) e
+[`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db), cujo Terraform roda nas próprias
+pipelines (ADR-010; etapas 2 e 3 do [guia da AWS](../setup/aws-academy.md#2-criar-rede-e-cluster)). Os dois precisam
+ter sido aplicados na sessão atual do lab antes do disparo.
+
+Ele continua **só manual** (`workflow_dispatch`). O gatilho automático na `main` e o smoke test pela URL do API
+Gateway entram com o Gateway, no passo 5 da fase 3 (feature `terraform-pipeline-delivery`, decisão D20). O "deploy
+automático da `main`" já acontece nos repositórios de infra.
 
 **Disparo:** **Actions → CD AWS → Run workflow**. O campo opcional `image_sha` aceita o SHA completo de um commit cuja
 imagem já está no GHCR; vazio, usa o commit do próprio run. O GitHub só lista um workflow `workflow_dispatch` se o
-arquivo estiver na **branch padrão** do repositório. No repositório do grupo, mantenha-o também na `main`;
-no fork de demonstração, a branch padrão pode ser a `dev`.
+arquivo estiver na **branch padrão** do repositório (a `dev`, na Organization).
 
 | Step | O que faz |
 |---|---|
 | `Validate inputs` | Exige `image_sha` com 40 caracteres hexadecimais e `AWS_ALLOWED_CIDR` com um único IPv4 `/32` (*fail-safe*: nunca `0.0.0.0/0`) |
-| `Check AWS credentials` | `aws sts get-caller-identity`, com a saída descartada (no lab, o ARN traz o número da conta e o e-mail do aluno): com a sessão expirada, falha aqui, antes de tocar em qualquer recurso |
-| `Check preconditions` | O cluster `workshop` existe e a imagem `:sha` existe no GHCR |
-| `Deploy database` | `terraform apply` de `infra/aws/database`: RDS, namespace e ConfigMap/Secret `workshop-db` (deploy do banco) |
+| `Check AWS credentials` | `aws sts get-caller-identity`, com a saída descartada (no lab, o ARN traz o número da conta e o e-mail do aluno): com a sessão expirada, falha aqui, antes de tocar em qualquer recurso. Também mascara o número da conta, que o `update-kubeconfig` imprimiria no ARN do cluster |
+| `Check preconditions` | O cluster `workshop` existe (senão: "apply workshop-infra-k8s") e a imagem `:sha` existe no GHCR |
 | `Configure kubectl` | `aws eks update-kubeconfig` |
+| `Check database contract` | O ConfigMap `workshop-db` existe no namespace `workshop` (senão: "apply workshop-infra-db") |
 | `Write application secrets` | Gera `k8s/overlays/aws/secrets.env` a partir dos secrets do environment (`umask 077`) |
 | `Deploy application` | Libera também o IP do runner no load balancer, cria o ConfigMap do simulador, fixa a imagem `:sha` e aplica o overlay com `--server-side` (aplicação dos manifestos) |
 | `Smoke test` | Rollout, hostname do load balancer, readiness `UP`, login e `GET /api/service-orders` = `200`, tudo pela internet |
 | `Diagnostics` | Só em falha, e só se o kubectl foi configurado: pods, `describe` e log do app |
 | `Revoke runner access` | Roda mesmo após falha (`always()`): deixa só `AWS_ALLOWED_CIDR` no load balancer e confere sem imprimir o IP |
 
-`concurrency` com `cancel-in-progress: false`: um segundo disparo espera o primeiro terminar, porque cancelar um
-`terraform apply` no meio deixa o lock do state preso e recursos pela metade.
+`concurrency` com `cancel-in-progress: false`: um segundo disparo espera o primeiro terminar. Um deploy cancelado
+pula o `Revoke runner access` e deixaria o IP do runner liberado no load balancer.
 
-**Environment `aws-academy` no fork (Settings → Environments):**
+**Configuração (Settings → Secrets and variables → Actions):**
 
-| Tipo | Nome | Valor |
-|---|---|---|
-| Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Credenciais da sessão atual do lab (**AWS Details**); atualizar a cada Start Lab |
-| Secret | `APP_SECURITY_JWT_SECRET`, `APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET` | Os mesmos do `k8s/overlays/aws/secrets.env` local, para o Postman continuar assinando o webhook com o mesmo segredo |
-| Variable | `AWS_REGION` | `us-east-1` |
-| Variable | `TF_STATE_BUCKET` | Nome do bucket do state ([bootstrap](../../infra/aws/bootstrap/README.md)) |
-| Secret | `AWS_ALLOWED_CIDR` | Seu IP público + `/32`. É *secret*, e não *variable*: o GitHub imprime os valores de `env:` no topo de cada step e só mascara os *secrets*. O workflow valida o formato do mesmo jeito |
+| Nível | Tipo | Nome | Valor |
+|---|---|---|---|
+| Organization | Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Credenciais da sessão atual do lab (**AWS Details**); atualizar a cada Start Lab. Valem para os 4 repositórios |
+| Organization | Variable | `AWS_REGION` | `us-east-1` |
+| Environment `hml` | Secret | `APP_SECURITY_JWT_SECRET`, `APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET` | Os mesmos do `k8s/overlays/aws/secrets.env` local, para o Postman continuar assinando o webhook com o mesmo segredo |
+| Environment `hml` | Secret | `AWS_ALLOWED_CIDR` | Seu IP público + `/32`. É *secret*, e não *variable*: o GitHub imprime os valores de `env:` no topo de cada step e só mascara os *secrets*. O workflow valida o formato do mesmo jeito |
+
+O environment `hml` só aceita as branches `dev` e `main`. Não crie `AWS_*` no nível do repositório ou do environment:
+um secret com o mesmo nome **esconde** o da Organization (environment > repositório > Organization), e uma credencial
+vencida passaria a ser usada sem aviso.
 
 Regra para novos valores: *variable* só para o que poderia estar no README (região, nome do bucket); IP, e-mail e
-qualquer dado que identifique uma pessoa vão em *secret*. O fork é público, e os logs de um run podem ser lidos por
-qualquer pessoa logada no GitHub.
+qualquer dado que identifique uma pessoa vão em *secret*. Os repositórios são públicos, e os logs de um run podem ser
+lidos por qualquer pessoa logada no GitHub.
 
 O IP do runner fica liberado só durante o smoke test: o runner é uma máquina do GitHub, fora do seu `/32`, e sem essa
 liberação o smoke test pelo load balancer daria timeout.
 
-Execuções registradas (2026-10-24, no fork):
+Execuções registradas (2026-10-24, no fork da fase 2, quando o workflow ainda criava o banco):
 
 | Run | Resultado | O que prova |
 |---|---|---|
@@ -140,4 +146,18 @@ Execuções registradas (2026-10-24, no fork):
 | `40145796420` | Falha em `Check AWS credentials` (`NoCredentials`) | Credencial inválida falha logo no início, sem efeito parcial |
 | `40149256673` | Verde em 7m11s | Deploy completo: banco em 5m19s, aplicação em 8 s, smoke test pelo load balancer em 85 s |
 
-O destroy não faz parte do workflow: ele é sempre manual e conferido ([guia da AWS, etapa 7](../setup/aws-academy.md#7-destruir)).
+O destroy não faz parte deste workflow: ele é disparado manualmente nos repositórios de infra, com confirmação, na
+ordem banco → cluster ([guia da AWS, etapa 7](../setup/aws-academy.md#7-destruir)).
+
+## Pipelines dos repositórios de infra
+
+`workshop-infra-k8s` e `workshop-infra-db` têm o mesmo workflow `Terraform` (feature `terraform-pipeline-delivery`):
+
+| Evento | Jobs |
+|---|---|
+| Pull Request para `dev` ou `main` | `Terraform static checks` (`fmt -check`, `validate`, sem credenciais; check obrigatório do ruleset) e `Terraform plan` (pulado com aviso se o lab estiver desligado) |
+| Push na `main` | `apply` automático |
+| **Run workflow** a partir de `dev` ou `main` | `apply` ou `destroy` (`confirm` = `hml`) |
+
+`apply` e `destroy` usam o environment `hml` e um grupo de `concurrency` que nunca cancela uma execução em andamento.
+Detalhes, ordem de provisionamento e recuperação estão no README de cada repositório.

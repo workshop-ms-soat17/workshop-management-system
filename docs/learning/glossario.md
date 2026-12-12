@@ -636,8 +636,9 @@ residual aceito; ver a revisão de segurança do
 ### Máscara de secret (`***`)
 
 O GitHub procura o **texto exato** de cada secret no log e o troca por `***`; `::add-mask::` estende isso a valores
-criados no job (o token do smoke test). Não é criptografia: imprimir o secret em base64 ou invertido vaza. A barreira
-real é quem pode fazer push no repositório.
+criados no job (o token do smoke test; na fase 3, o número da conta, que aparece no ARN da `LabRole` e do cluster).
+Não é criptografia: imprimir o secret em base64 ou invertido vaza, e a máscara vale só para o log, não para
+artefatos. A barreira real é quem pode fazer push no repositório.
 
 ### *Variable* x *secret* no log
 
@@ -786,7 +787,7 @@ orçamento sem autorizar o serviço.
 
 Rede privada na AWS, com uma faixa de endereços própria (`10.0.0.0/16`); nada entra ou sai sem um caminho criado.
 Analogia: o terreno murado da oficina. No kind, o papel era da rede do Docker. Ver
-[`infra/aws/cluster/main.tf`](../../infra/aws/cluster/main.tf).
+[`main.tf` do workshop-infra-k8s](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/main.tf).
 
 ### Subnet pública x privada e route table
 
@@ -798,7 +799,7 @@ almoxarifado. EKS e RDS exigem subnets em 2 AZs.
 
 Firewall preso a cada recurso: "quem pode entrar, por qual porta". O do RDS libera 3306 só para o security group dos
 nodes do EKS, não para um IP. Analogia: o porteiro do almoxarifado que só deixa entrar quem tem crachá de mecânico.
-Ver [`infra/aws/database/main.tf`](../../infra/aws/database/main.tf).
+Ver [`main.tf` do workshop-infra-db](https://github.com/workshop-ms-soat17/workshop-infra-db/blob/dev/main.tf).
 
 ### Node group gerenciado
 
@@ -809,7 +810,7 @@ a sessão do lab acaba; o control plane continua. Analogia: a equipe de mecânic
 
 O state vai para um bucket S3, para que o PC e a pipeline usem o mesmo e para que ele não se perca (state perdido =
 recursos órfãos cobrando). `use_lockfile` grava um `.tflock` durante o `apply` e recusa um segundo `apply`
-simultâneo. O bucket é criado pelo AWS CLI ([`infra/aws/bootstrap/README.md`](../../infra/aws/bootstrap/README.md)),
+simultâneo. O bucket é criado pelo AWS CLI ([`bootstrap/README.md` do workshop-infra-k8s](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md)),
 porque a SCP do lab impede o Terraform de gerenciá-lo (ovo e galinha resolvido fora do Terraform). Analogia: o livro de OS
 sai da gaveta do mecânico e vai para o arquivo central, com "em uso por..." na capa.
 
@@ -828,7 +829,7 @@ cluster (a role `voclabs` do lab) vira admin; a pipeline, com credenciais da mes
 Política da *organização* dona da conta (aqui, a AWS Academy), aplicada acima de qualquer permissão da role. Um
 `explicit deny` numa SCP vence qualquer `allow` da LabRole e não tem contorno no nosso código. Foi o que barrou o
 `aws_s3_bucket` (leitura do Object Lock negada). Analogia: o crachá do mecânico (role) permite, mas o regulamento do
-shopping onde fica a oficina (SCP) proíbe. Ver [`infra/aws/bootstrap/README.md`](../../infra/aws/bootstrap/README.md).
+shopping onde fica a oficina (SCP) proíbe. Ver [`bootstrap/README.md` do workshop-infra-k8s](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md).
 
 ### `tainted` (Terraform)
 
@@ -856,7 +857,7 @@ O Terraform só apaga o que ele mesmo criou e anotou no state. O Load Balancer d
 apaga esse LB: ele vira um **recurso órfão**, continua cobrando e trava a remoção da VPC e das subnets. Por isso a
 ordem é inversa à da criação: app (`kubectl delete`, que faz o Kubernetes apagar o LB) → `database` → `cluster`.
 Analogia: antes de devolver o galpão alugado, desmonte a recepção que você montou por conta própria; o dono só leva o
-que está no contrato. Ver [`infra/aws/bootstrap/README.md`](../../infra/aws/bootstrap/README.md).
+que está no contrato. Ver [`bootstrap/README.md` do workshop-infra-k8s](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md).
 
 ### Alias de comando (`curl` no PowerShell)
 
@@ -1082,3 +1083,58 @@ pacote público. Analogia: a peça presa num almoxarifado trancado, com o mecân
 Script que, no começo do build, baixa a versão exata do Maven definida em `.mvn/wrapper/maven-wrapper.properties`, para
 o projeto não depender de um Maven instalado. Se o download do Maven Central falhar (instabilidade de rede do runner),
 o build cai em segundos com `wget: Failed to fetch`, sem relação com o código: basta **Re-run failed jobs**.
+
+### Bloco `validation` (Terraform)
+
+Regra presa a uma variável, conferida **antes** de criar qualquer recurso: se o valor não cumprir a condição, o
+`plan` para com a mensagem escrita por nós. No `workshop-infra-k8s`, `availability_zone_ids` exige exatamente 2 zonas
+e recusa `use1-az3`, em vez de a AWS recusar o EKS ~10 min depois. Analogia: a recepção confere se a oficina atende
+aquele modelo antes de abrir a OS, e não depois de desmontar o motor.
+
+### Hashes do lock file (`h1:` e `zh:`) e `-lockfile=readonly`
+
+O `.terraform.lock.hcl` guarda a versão exata de cada provider e suas "impressões digitais": `zh:` é o hash de cada
+`.zip` publicado no Registry, e `h1:` é o hash do conteúdo instalado, um por plataforma (Linux, Windows, Mac).
+`terraform providers lock -platform=...` grava os hashes de várias plataformas, e `init -lockfile=readonly` faz o
+`init` falhar se o lock não bater, em vez de reescrevê-lo em silêncio. Usado nas pipelines dos repositórios de infra
+(feature `terraform-pipeline-delivery`, D16).
+
+### `needs`, `if` e saída de step (`$GITHUB_OUTPUT`)
+
+`needs: static` faz um job esperar outro passar: com o código mal formatado, nada toca na AWS. O `if` decide **se**
+um job ou step roda (por exemplo, o `plan` só em `pull_request`). Um step grava `valid=true` em `$GITHUB_OUTPUT`, e os
+steps seguintes leem `steps.<id>.outputs.valid`: é assim que o `plan` "pula" sem ficar vermelho quando o lab está
+desligado. Analogia: o mecânico só começa depois que a recepção confere a OS (`needs`), e cada setor só atende o tipo
+de serviço dele (`if`).
+
+### Resumo da execução (`$GITHUB_STEP_SUMMARY`)
+
+Arquivo em Markdown que cada step pode completar; o conteúdo aparece formatado na página do run, acima dos logs.
+Nos repositórios de infra, mostra o aviso "Terraform plan skipped" ou a linha `Plan: X to add...`. Só leva valores
+seguros: nomes de recursos, nunca endpoints, ARNs ou senhas.
+
+### Chave de cache (`actions/cache`)
+
+O cache guarda uma pasta entre execuções sob uma **chave**; mesma chave = reaproveita, chave nova = baixa de novo. A
+chave usa o hash do arquivo que define a versão (`.terraform.lock.hcl` para os providers,
+`maven-wrapper.properties` para o Maven), então uma versão nova nunca reaproveita um download velho. Motivo: as
+falhas de rede de 09/12 (download do Maven e timeout no Terraform Registry).
+
+### Precedência de secrets no GitHub
+
+Um secret com o mesmo nome em mais de um nível é resolvido assim: **environment > repositório > Organization**. Um
+`AWS_SESSION_TOKEN` antigo esquecido num environment esconde o da Organization, e a pipeline usa a credencial vencida
+sem avisar. Por isso as credenciais do lab existem só na Organization. Analogia: o recado colado na bancada do
+mecânico vale mais do que o aviso no mural da recepção, mesmo desatualizado.
+
+### Finalizer (Kubernetes)
+
+Trava que impede o Kubernetes de terminar de apagar um objeto até alguém concluir uma limpeza. O Service do tipo
+`LoadBalancer` tem uma: o namespace só some depois que a AWS apagou o load balancer. Por isso o `destroy` do
+`workshop-infra-db`, que apaga o namespace `workshop`, já remove a aplicação e o load balancer numa execução só.
+
+### `jq -e` como teste
+
+O `jq` lê JSON; com `-e`, termina com erro quando o resultado é vazio, `null` ou `false`. Com `pipefail`, isso faz o
+step falhar: `aws s3 cp <state> - | jq -e '.outputs.cluster_name.value | strings'` só passa se o `workshop-infra-k8s`
+já tiver sido aplicado (pré-condição D7). O state vai direto para o `jq` e nunca é impresso.
