@@ -1159,3 +1159,44 @@ Em vez de ler todos os logs, identifica-se **onde** o dado sensível pode aparec
 `update-kubeconfig`) e confirma-se que todos os runs passam pelo **mesmo** mecanismo de proteção (`add-mask`); aí uma
 amostra de cada fonte vira evidência. O que não foi lido entra como risco residual aceito, registrado, e não como
 "tudo conferido" ([implementation-plan, CP11](../features/platform/terraform-pipeline-delivery/implementation-plan.md)).
+
+### Emissor do token (`iss`) e segredo por emissor
+
+O `iss` é a claim do JWT que diz **quem fabricou** o token. Com a autenticação por CPF, a app passa a ter dois
+emissores: ela própria (login por usuário e senha) e a Lambda (`workshop-customer-auth`), cada um com o próprio
+segredo HS256. A app só aceita o token da Lambda se ele for `CUSTOMER`, então um vazamento do segredo da Lambda não
+permite forjar `ADMIN`. Analogia: crachá de visitante emitido pela portaria nunca vale como crachá de gerente
+([functional-spec](../features/identity/customer-cpf-authentication/functional-spec.md), RFC-004 decisão 4).
+
+### Enumeração (de usuários/CPFs)
+
+Descobrir quais identificadores existem testando muitos valores e comparando as respostas. Se "CPF não cadastrado"
+e "cliente inativo" respondessem diferente, a resposta vazaria quem é cliente da oficina (dado pessoal, LGPD). Por
+isso os dois casos respondem igual, e o Gateway limita a taxa de tentativas
+([functional-spec](../features/identity/customer-cpf-authentication/functional-spec.md)).
+
+### `kid` (key ID) e key locator
+
+Campo do **cabeçalho** do JWT que diz qual chave confere a assinatura. A app lê o `kid` antes de verificar e escolhe
+o segredo: sem `kid` = segredo da app (tokens atuais); `workshop-customer-auth` = segredo da Lambda, e aí só vale
+`CUSTOMER`. No jjwt, quem faz essa escolha é o *key locator*. Analogia: a etiqueta "carimbo da portaria" no crachá diz
+qual carimbo comparar ([technical-spec](../features/identity/customer-cpf-authentication/technical-spec.md), D4).
+
+### View e `GRANT` (menor privilégio no banco)
+
+Uma **view** é uma consulta salva que se comporta como tabela: `customer_auth_view` mostra só ID, documento e
+situação do cliente. O `GRANT SELECT` dá ao usuário `customer_auth_reader` permissão **só de leitura e só nessa
+view**: ele não escreve nem vê nome, contato ou OS. Analogia: o porteiro consulta uma lista com nome de quem pode
+entrar, sem acesso ao fichário completo da oficina (RFC-004, 3B).
+
+### Callback do Flyway (`afterMigrate`)
+
+Código que o Flyway executa **depois** das migrations, a cada subida da app. Diferente de uma migration, não é
+versionado nem tem checksum, então pode usar uma senha vinda de variável de ambiente sem gravá-la em arquivo. Aqui
+cria e atualiza o usuário somente-leitura da Lambda, porque só a app tem rota de rede e permissão no RDS (D3).
+
+### Throttling por rota no HTTP API
+
+Limite de requisições (taxa por segundo + rajada) que o API Gateway aplica **à rota inteira**, somando todos os
+clientes. Freia força bruta no `POST /auth/customer`, mas um atacante também pode esgotar o limite e atrasar clientes
+legítimos; o HTTP API não aceita WAF para limitar por IP (evolução: REST API + WAF).

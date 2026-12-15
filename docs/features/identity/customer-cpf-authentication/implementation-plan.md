@@ -1,0 +1,227 @@
+# Plano de Implementação: Autenticação de cliente por CPF
+
+| Campo | Valor |
+|---|---|
+| Feature | `customer-cpf-authentication` |
+| Status | Approved |
+| Responsável | Santiago Silvestre |
+| Atualizado em | 2026-12-14 |
+| Aprovado por | Santiago Silvestre |
+| Aprovado em | 2026-12-14 |
+| Especificação técnica | `./technical-spec.md` (Approved, Santiago Silvestre, 2026-12-14) |
+
+## Premissas
+
+- Uma branch `feat/identity-customer-cpf-authentication` em **cada** um dos quatro repositórios (app,
+  `workshop-infra-k8s`, `workshop-infra-db`, `workshop-auth-lambda`), criada a partir da `dev`. Cada repositório tem o
+  próprio PR para a `dev`.
+- Cada checkpoint termina com uma mensagem de commit **sugerida**. Commit, push e PR só com pedido explícito do
+  Santiago.
+- O Santiago executa os comandos principais (Terraform, AWS CLI, configuração no GitHub, disparo de workflows,
+  instalação do Python) e cola as saídas. O assistente escreve os arquivos, explica cada comando e interpreta a
+  saída. Rotinas (`./mvnw verify`, `pytest`, `ruff`, `terraform fmt`) podem ser rodadas pelo assistente.
+- Checkpoints com 🔌 precisam do **Learner Lab ligado**; os demais são feitos sem a AWS. Os PRs são abertos e
+  mergeados na `dev` **antes** do Start Lab (o `plan` é pulado com aviso, o check obrigatório é o `static`).
+- Ao fim de cada checkpoint: glossário atualizado e cada decisão de impacto na lista "🎥 Justificativas para o
+  vídeo" do arquivo de continuidade.
+- Nunca colar credenciais, segredos, tokens ou CPFs reais no chat. Testes usam CPFs **gerados**.
+
+## Pré-requisitos da máquina local
+
+| Item | Exigência | Verificação |
+|---|---|---|
+| Python | `3.12` (mesma versão do runtime da Lambda) | `py -3.12 --version` |
+| Terraform | `1.16.6` | `terraform version` |
+| Java / `./mvnw` | já em uso | `./mvnw -v` |
+| `make` / `gh` | não existem no Windows; não são necessários | — |
+
+## Checkpoints
+
+### CP1 — Preparação
+
+**Status: Not started.**
+
+- [ ] Instalar o Python 3.12 (`winget install Python.Python.3.12`) e conferir `py -3.12 --version`.
+- [ ] `git switch dev` + `git pull` nos três clones (`workshop-infra-k8s`, `workshop-infra-db`,
+      `workshop-auth-lambda`, já em `E:\Programas\projeto soat17\`).
+- [ ] Criar `feat/identity-customer-cpf-authentication` a partir da `dev` nos três (no app ela já existe, criada da
+      `origin/dev` = `b6e5a55`).
+
+Verificação: `git -C <repo> status -sb` mostra a branch nova sem mudanças; versão do Python `3.12.x`.
+
+Commit sugerido (app): `docs(identity): add customer cpf authentication specs` (functional-spec, technical-spec,
+este plano e glossário).
+
+### CP2 — App: segundo emissor e principal explícito
+
+**Status: Not started.**
+
+- [ ] `application.properties`: `app.security.customer-auth.jwt-secret=${APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET:...}`
+      (valor local) e `app.customer-auth.db-reader.password=${APP_CUSTOMER_AUTH_DB_READER_PASSWORD:}`;
+      `src/test/resources/application.properties` com valor só de teste.
+- [ ] Validação na subida: segredo do emissor com ≥ 32 bytes e diferente do segredo da app.
+- [ ] `SubjectType`, `TokenClaims(subjectId, subjectType, role, linkedDomainId, expiresAt)`.
+- [ ] `JwtTokenIssuer.parse` com *key locator* por `kid` (D4): sem `kid` = regras atuais; `workshop-customer-auth` =
+      chave da Lambda + `iss` e `role = CUSTOMER` obrigatórios; outro `kid` = inválido.
+- [ ] `AuthenticatedPrincipal` no pacote raiz `identity`; `JwtAuthenticationFilter` usa-o como principal.
+- [ ] `PurchaseOrderController`: `@AuthenticationPrincipal(expression = "subjectId") UUID userAccountId`.
+- [ ] Testes unitários do `JwtTokenIssuer` (casos da technical-spec), da validação de configuração e MockMvc
+      (`CUSTOMER` da Lambda nas rotas permitidas, `403` em `/api/customers`, `401` expirado/adulterado; compra
+      continua recebendo o ID do `UserAccount`).
+
+Verificação: `./mvnw verify` verde; `ModuleStructureTest` verde; nenhum teste existente alterado para passar.
+
+Commit sugerido: `feat(identity): accept customer tokens from the cpf authentication issuer`.
+
+### CP3 — App: view, usuário somente-leitura e deploy
+
+**Status: Not started.**
+
+- [ ] Migration `V<timestamp UTC>__create_customer_auth_view.sql` (`id`, `document`, `active`).
+- [ ] Callback Flyway `afterMigrate` (Java): pula sem senha ou fora do MySQL; senão `CREATE USER IF NOT EXISTS`,
+      `ALTER USER ... IDENTIFIED BY`, `GRANT SELECT` só na view, no schema da conexão (D3).
+- [ ] Testes: startup cria a view (H2); callback pulado sem senha/em H2; com senha emite os 3 comandos (unitário com
+      `DataSource` simulado); log do callback sem a senha.
+- [ ] `cd-aws.yml`: `APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET` do environment `hml` em `secrets.env`;
+      `secrets.env.example` atualizado. A senha do leitor chega pelo Secret `workshop-db` (`envFrom`), sem mudança no
+      Deployment.
+- [ ] `docs/setup/aws-academy.md`: secret novo no environment `hml`; ordem de subida com a Lambda.
+
+Verificação: `./mvnw verify` verde; cobertura do código alterado ≥ 80% (`./mvnw verify` gera o JaCoCo).
+
+Commit sugerido: `feat(identity): add customer auth view and read-only database user`.
+
+### CP4 — `workshop-infra-k8s`: esqueleto do HTTP API
+
+**Status: Not started.**
+
+- [ ] `aws_apigatewayv2_api` `workshop-hml` (HTTP) + `aws_apigatewayv2_stage` `$default` com `auto_deploy` e
+      `default_route_settings` (`throttling_burst_limit = 10`, `throttling_rate_limit = 5`).
+- [ ] Outputs `http_api_id`, `http_api_execution_arn`, `http_api_endpoint`.
+- [ ] README: o HTTP API nasce aqui; a rota de autenticação vem do `workshop-auth-lambda`; o passo 5 acrescenta VPC
+      Link, NLB e `/api`.
+
+Verificação: `terraform fmt -check`, `terraform validate` (sem backend) verdes.
+
+Commit sugerido: `feat(platform): add http api skeleton for customer authentication`.
+
+### CP5 — `workshop-infra-db`: credencial do leitor e contrato de conexão
+
+**Status: Not started.**
+
+- [ ] `random_password.customer_auth_reader` (24, sem especiais).
+- [ ] Chave `APP_CUSTOMER_AUTH_DB_READER_PASSWORD` no Secret `workshop-db`.
+- [ ] `aws_ssm_parameter` `SecureString` `/workshop/hml/customer-auth/db-reader-password`.
+- [ ] Outputs `db_address`, `db_port`, `database_name`, `rds_security_group_id`, `db_reader_username`,
+      `db_reader_password_parameter` (nome, não o valor).
+- [ ] Guarda do `destroy` (D7 da technical-spec): recusa enquanto o state do `auth-lambda` tiver recursos.
+- [ ] README: senha do leitor, parâmetro SSM e a ordem `auth-lambda` → `infra-db` no destroy.
+
+Verificação: `terraform fmt -check`, `terraform validate` verdes; nenhum output com valor secreto sem `sensitive`.
+
+Commit sugerido: `feat(platform): publish read-only database credential for customer authentication`.
+
+### CP6 — `workshop-auth-lambda`: código e testes
+
+**Status: Not started.**
+
+- [ ] `src/auth/{cpf,token,repository,config,handler}.py` conforme a technical-spec; `requirements.txt` (`PyMySQL`,
+      `PyJWT`, versões fixadas); `requirements-dev.txt` (`pytest`, `ruff`, `boto3`).
+- [ ] Testes: CPF (tabela de casos), handler (`200`/`400` sem consulta/`401` idêntico/`503`/não-JSON), contrato do
+      token, logs sem CPF completo nem token, conversão `BINARY(16)` → UUID com ID conhecido.
+- [ ] `pyproject.toml` com configuração do `ruff` e do `pytest`.
+
+Verificação: `py -3.12 -m pytest` e `ruff check` verdes no PC.
+
+Commit sugerido: `feat(identity): add cpf authentication lambda`.
+
+### CP7 — `workshop-auth-lambda`: Terraform e pipeline
+
+**Status: Not started.**
+
+- [ ] `terraform/`: backend S3 chave `auth-lambda/terraform.tfstate`; `terraform_remote_state` do `infra-k8s` e do
+      `infra-db`; SG da Lambda (saída 3306 → SG do RDS, 443); `aws_vpc_security_group_ingress_rule` no SG do RDS;
+      `aws_lambda_function` (`python3.12`, `LabRole`, subnets privadas, 256 MB, 10 s, variáveis sem segredos);
+      log group com retenção curta; integração `AWS_PROXY` 2.0, rota `POST /auth/customer`, `aws_lambda_permission`
+      restrita ao `execution_arn`; lock file para as 3 plataformas.
+- [ ] `.github/workflows/terraform.yml` no padrão dos repos de infra: `static` (ruff + pytest + fmt/validate) →
+      `plan` (pulado sem credencial) → `apply` (push na `main` e dispatch) / `destroy` (dispatch com `confirm`);
+      guarda D7 (`infra-db` aplicado); empacotamento com `pip --target` (D8); `put-parameter --overwrite` do
+      `CUSTOMER_AUTH_JWT_SECRET` no SSM sem eco; máscara do número da conta; concorrência `terraform-hml`.
+- [ ] README: propósito, contrato da rota, segredos e rotação, ordem de subida/destroy, como testar.
+
+Verificação: `terraform fmt -check`/`validate` verdes; workflow revisado pelo Santiago.
+
+Commit sugerido: `feat(platform): deploy cpf authentication lambda through the pipeline`.
+
+### CP8 — Configuração no GitHub e PRs (sem lab)
+
+**Status: Not started.**
+
+- [ ] Gerar o segredo do emissor (`RandomNumberGenerator`, 48 bytes em Base64) e gravar `CUSTOMER_AUTH_JWT_SECRET`
+      no environment `hml` do `workshop-auth-lambda` e `APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET` no da app (mesmo
+      valor). Nunca no chat.
+- [ ] Ruleset `protect-dev-main` do `workshop-auth-lambda` exigindo `Terraform static checks` (ou o nome do job).
+- [ ] PRs nos 4 repositórios → `static` verde, `plan` pulado com aviso → merge na `dev` (ordem: `infra-k8s`,
+      `infra-db`, app, `auth-lambda`).
+
+Verificação: links dos PRs; selo **Required** no PR da Lambda.
+
+### CP9 — 🔌 Ensaio de ponta a ponta
+
+**Status: Not started.**
+
+- [ ] Start Lab; atualizar os 3 secrets `AWS_*` da Organization.
+- [ ] Dispatch `apply` do `auth-lambda` antes do `infra-db` → recusado pela guarda D7.
+- [ ] `apply` `infra-k8s` → `apply` `infra-db` → `CD AWS` (app cria a view e o leitor) → `apply` `auth-lambda`.
+- [ ] `curl` no `http_api_endpoint`: cliente ativo → `200`; CPF inválido → `400`; CPF válido inexistente e cliente
+      inativo → `401` idênticos; rajada acima do limite → `429`.
+- [ ] Token usado em `GET /api/service-orders/{id}/status` e `GET /api/estimates/...` pela URL atual da app → `200`;
+      em `/api/customers` → `403`.
+- [ ] Pod `mysql` temporário com `customer_auth_reader`: `SELECT` na view funciona; `INSERT` na view e `SELECT` em
+      `customers` → negados.
+- [ ] CloudWatch Logs da Lambda: só os 2 últimos dígitos do CPF; nenhum token.
+- [ ] `destroy` `infra-db` com a Lambda viva → recusado; `destroy` `auth-lambda` → `infra-db` → `infra-k8s`; anotar o
+      tempo de liberação da ENI; conferência no CloudShell (Lambda, ENIs, RDS, EKS, NAT, LB, HTTP API vazios).
+
+Verificação: saídas sem dados pessoais (`<conta>` no lugar do número), links dos runs.
+
+### CP10 — Segurança, documentação e encerramento
+
+**Status: Not started.**
+
+- [ ] Postman: request `POST /auth/customer` (variáveis `authBaseUrl`, `cpf`; salva `customerToken`) e uso do token;
+      `docs/api/manual-testing.md` com pré-requisitos, ordem e resultados esperados.
+- [ ] Revisão de logs dos runs por amostragem de risco (como no CP11 da `terraform-pipeline-delivery`).
+- [ ] Tabela de segurança preenchida; achados críticos/altos resolvidos.
+- [ ] Glossário, lista do vídeo e arquivo de continuidade; README dos 4 repositórios coerentes.
+- [ ] `./mvnw verify` verde; status `Implemented`.
+
+## Revisão de segurança
+
+| Item | Achado | Mitigação | Status |
+|---|---|---|---|
+| Validação de entrada | CPF de origem externa | Normalização + dígitos verificadores antes de qualquer consulta; corpo inválido = `400` | Pendente |
+| Autenticação e autorização | Login só por CPF (limitação aceita) | Token de 15 min, só `CUSTOMER`, throttling, `401` idêntico | Pendente |
+| Forja de token | Segredo da Lambda vazado | `kid` + segredo por emissor: só forja `CUSTOMER`; rotação documentada | Pendente |
+| Posse do `CUSTOMER` | Cliente lê/decide OS e Estimate de outro (pré-existente, agravado) | Feature `customer-ownership-check`, obrigatória antes da entrega | Pendente (fora desta feature) |
+| Exposição de dados | Lambda lê o cadastro | View com 3 colunas; leitor só com `SELECT` na view | Pendente |
+| Segredos e logs | Segredo do emissor, senha do leitor, CPF, token | SSM `SecureString`, environment `hml`, Secret do K8s; logs com 2 dígitos; máscara da conta | Pendente |
+| SQL e migrations | Consulta da Lambda; callback com `CREATE USER` | Consulta parametrizada; callback idempotente, sem senha em arquivo, só no MySQL | Pendente |
+| Respostas de erro | `400`/`401`/`503` | Mensagens fixas, sem detalhe interno | Pendente |
+| Dependências novas | `PyMySQL`, `PyJWT`, `ruff`, `pytest` | Versões fixadas; dependências puras; scan no CI quando disponível | Pendente |
+| Abuso do endpoint | Enumeração e força bruta | `401` idêntico, throttling por rota; limitação sem WAF registrada | Pendente |
+
+## Evidências de verificação
+
+Preenchidas ao fim de cada checkpoint (comandos, saídas resumidas, links dos runs).
+
+## Rollback ou recuperação
+
+- **App:** reverter os commits do CP2/CP3; a view e o usuário ficam no banco sem efeito (o banco é recriado a cada
+  sessão do lab). Callback com defeito impede a subida, e o rollout do Kubernetes mantém os pods anteriores.
+- **Lambda com defeito:** `destroy` só do `auth-lambda`; app e banco intactos; corrigir e `apply` de novo.
+- **Segredo vazado:** gerar um novo, atualizar os 2 environments e re-rodar `CD AWS` e o `apply` da Lambda; todos os
+  tokens de cliente caem na hora.
+- **Destroy preso na ENI da Lambda:** esperar e re-rodar o `destroy` do `infra-k8s`; se persistir, conferir ENIs
+  `available` no console e apagá-las antes da VPC.
