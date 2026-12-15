@@ -1200,3 +1200,17 @@ cria e atualiza o usuário somente-leitura da Lambda, porque só a app tem rota 
 Limite de requisições (taxa por segundo + rajada) que o API Gateway aplica **à rota inteira**, somando todos os
 clientes. Freia força bruta no `POST /auth/customer`, mas um atacante também pode esgotar o limite e atrasar clientes
 legítimos; o HTTP API não aceita WAF para limitar por IP (evolução: REST API + WAF).
+
+### Principal e `@AuthenticationPrincipal(expression = ...)`
+
+O *principal* é o "quem é você" de uma requisição autenticada, guardado pelo Spring Security. Passou de um `UUID`
+solto para `AuthenticatedPrincipal` (ID, tipo `USER_ACCOUNT`/`CUSTOMER`, papel, `linkedDomainId`). Um controller de
+outro módulo pega só um campo com uma expressão SpEL, `@AuthenticationPrincipal(expression = "subjectId")`, sem
+importar o tipo do `identity`, e a fronteira do Modulith fica intacta. Analogia: a ficha diz "funcionário nº X" ou
+"cliente nº Y", e o almoxarifado só copia o número de que precisa.
+
+### Assinatura válida x conteúdo válido
+
+A assinatura prova **quem fabricou** o token, não que o conteúdo faz sentido. Por isso a app, depois de verificar,
+ainda confere `iss`, `role` e a presença de `exp`: o jjwt **não exige** `exp` por padrão, então um token sem ele
+valeria para sempre ([`JwtTokenIssuer`](../../src/main/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/security/JwtTokenIssuer.java)).

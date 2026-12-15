@@ -131,7 +131,7 @@ public class PurchaseOrderController {
     })
     public ResponseEntity<PurchaseOrderResponse> close(
             @PathVariable UUID purchaseOrderId,
-            @AuthenticationPrincipal UUID userAccountId) {
+            @AuthenticationPrincipal(expression = "subjectId") UUID userAccountId) {
         return ResponseEntity.ok(closeUseCase.execute(purchaseOrderId, userAccountId));
     }
 
@@ -147,7 +147,7 @@ public class PurchaseOrderController {
     })
     public ResponseEntity<StockReceiptResponse> receive(
             @PathVariable UUID purchaseOrderId,
-            @AuthenticationPrincipal UUID userAccountId) {
+            @AuthenticationPrincipal(expression = "subjectId") UUID userAccountId) {
         ReceivePurchaseOrderResult result = receiveUseCase.execute(purchaseOrderId, userAccountId);
         StockReceiptResponse response = getReceiptUseCase.execute(purchaseOrderId);
         if (!result.created()) {

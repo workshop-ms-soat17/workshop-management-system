@@ -39,12 +39,12 @@
 
 ### CP1 — Preparação
 
-**Status: Not started.**
+**Status: Completed (2026-12-14).**
 
-- [ ] Instalar o Python 3.12 (`winget install Python.Python.3.12`) e conferir `py -3.12 --version`.
-- [ ] `git switch dev` + `git pull` nos três clones (`workshop-infra-k8s`, `workshop-infra-db`,
+- [x] Instalar o Python 3.12 (`winget install Python.Python.3.12`) e conferir `py -3.12 --version`.
+- [x] `git switch dev` + `git pull` nos três clones (`workshop-infra-k8s`, `workshop-infra-db`,
       `workshop-auth-lambda`, já em `E:\Programas\projeto soat17\`).
-- [ ] Criar `feat/identity-customer-cpf-authentication` a partir da `dev` nos três (no app ela já existe, criada da
+- [x] Criar `feat/identity-customer-cpf-authentication` a partir da `dev` nos três (no app ela já existe, criada da
       `origin/dev` = `b6e5a55`).
 
 Verificação: `git -C <repo> status -sb` mostra a branch nova sem mudanças; versão do Python `3.12.x`.
@@ -54,22 +54,29 @@ este plano e glossário).
 
 ### CP2 — App: segundo emissor e principal explícito
 
-**Status: Not started.**
+**Status: Completed (2026-12-14).**
 
-- [ ] `application.properties`: `app.security.customer-auth.jwt-secret=${APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET:...}`
+- [x] `application.properties`: `app.security.customer-auth.jwt-secret=${APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET:...}`
       (valor local) e `app.customer-auth.db-reader.password=${APP_CUSTOMER_AUTH_DB_READER_PASSWORD:}`;
-      `src/test/resources/application.properties` com valor só de teste.
-- [ ] Validação na subida: segredo do emissor com ≥ 32 bytes e diferente do segredo da app.
-- [ ] `SubjectType`, `TokenClaims(subjectId, subjectType, role, linkedDomainId, expiresAt)`.
-- [ ] `JwtTokenIssuer.parse` com *key locator* por `kid` (D4): sem `kid` = regras atuais; `workshop-customer-auth` =
+      `src/test/resources/application.properties` com valor só de teste. A propriedade do leitor foi para o CP3, junto
+      do callback que a usa.
+- [x] Validação na subida: segredo do emissor com ≥ 32 bytes e diferente do segredo da app.
+- [x] `SubjectType`, `TokenClaims(subjectId, subjectType, role, linkedDomainId, expiresAt)`.
+- [x] `JwtTokenIssuer.parse` com *key locator* por `kid` (D4): sem `kid` = regras atuais; `workshop-customer-auth` =
       chave da Lambda + `iss` e `role = CUSTOMER` obrigatórios; outro `kid` = inválido.
-- [ ] `AuthenticatedPrincipal` no pacote raiz `identity`; `JwtAuthenticationFilter` usa-o como principal.
-- [ ] `PurchaseOrderController`: `@AuthenticationPrincipal(expression = "subjectId") UUID userAccountId`.
-- [ ] Testes unitários do `JwtTokenIssuer` (casos da technical-spec), da validação de configuração e MockMvc
+- [x] `AuthenticatedPrincipal` no pacote raiz `identity`; `JwtAuthenticationFilter` usa-o como principal.
+- [x] `PurchaseOrderController`: `@AuthenticationPrincipal(expression = "subjectId") UUID userAccountId`.
+- [x] Testes unitários do `JwtTokenIssuer` (casos da technical-spec), da validação de configuração e MockMvc
       (`CUSTOMER` da Lambda nas rotas permitidas, `403` em `/api/customers`, `401` expirado/adulterado; compra
       continua recebendo o ID do `UserAccount`).
 
 Verificação: `./mvnw verify` verde; `ModuleStructureTest` verde; nenhum teste existente alterado para passar.
+
+Evidência (2026-12-14): `./mvnw verify` verde, 952 testes (936 + 16 novos: 12 no `JwtTokenIssuerTest`, 4 no
+`SecurityAuthorizationTest`). Testes existentes só adaptados à assinatura nova (construtor e `subjectId`); o
+`PurchaseOrderFlowIntegrationTest` foi **reforçado** (`closedByUserAccountId` igual ao `sub` do token, antes só
+`notNull`). Achado extra corrigido: token sem `exp`, `sub` ou `role` estourava `NullPointerException` (500); agora é
+`401`.
 
 Commit sugerido: `feat(identity): accept customer tokens from the cpf authentication issuer`.
 
