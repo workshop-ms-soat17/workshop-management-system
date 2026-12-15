@@ -173,7 +173,8 @@ aws rds describe-db-instances --query "DBInstances[].[DBInstanceIdentifier,DBIns
 ### Pela pipeline (recomendado)
 
 Com as etapas 2 e 3 concluídas, dispare **Actions → CD AWS → Run workflow** neste repositório. O workflow confere que
-o cluster e o ConfigMap `workshop-db` existem, gera os segredos a partir do environment `hml`, aplica o overlay com a
+o cluster e o ConfigMap `workshop-db` existem, gera os segredos a partir do environment `hml` (inclusive o
+`APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET`, segredo do emissor da Lambda de CPF), aplica o overlay com a
 imagem do commit e faz o smoke test pelo load balancer. Ele não cria nem altera infraestrutura. Configuração e
 detalhes: [CI/CD](../operations/ci-cd.md#entrega-na-aws-cd-awsyml).
 

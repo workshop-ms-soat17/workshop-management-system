@@ -1214,3 +1214,17 @@ importar o tipo do `identity`, e a fronteira do Modulith fica intacta. Analogia:
 A assinatura prova **quem fabricou** o token, não que o conteúdo faz sentido. Por isso a app, depois de verificar,
 ainda confere `iss`, `role` e a presença de `exp`: o jjwt **não exige** `exp` por padrão, então um token sem ele
 valeria para sempre ([`JwtTokenIssuer`](../../src/main/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/security/JwtTokenIssuer.java)).
+
+### Operação idempotente
+
+Rodar uma vez ou cem vezes dá o mesmo resultado. O callback do leitor roda a cada subida da app, então usa
+`CREATE USER IF NOT EXISTS` (cria só se faltar) e `ALTER USER ... IDENTIFIED BY` (grava sempre a senha atual): a
+segunda subida não falha, e uma senha rotacionada entra sozinha no próximo deploy
+([`CustomerAuthReaderCallback`](../../src/main/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/persistence/CustomerAuthReaderCallback.java)).
+Analogia: conferir "o carro está no elevador?" antes de subir, em vez de tentar subir de novo um carro que já está lá.
+
+### Defesa em profundidade (validar mesmo com parâmetro)
+
+Várias barreiras independentes, para que a falha de uma não abra tudo. A senha vai como parâmetro (`?`), que o
+driver escapa, e mesmo assim o callback confere o formato (só letras e números); o nome do schema não pode ser
+parâmetro, então é validado (`[A-Za-z0-9_]`) antes de entrar no `GRANT`. Barreira contra injeção de SQL.

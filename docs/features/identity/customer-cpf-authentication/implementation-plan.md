@@ -82,19 +82,27 @@ Commit sugerido: `feat(identity): accept customer tokens from the cpf authentica
 
 ### CP3 — App: view, usuário somente-leitura e deploy
 
-**Status: Not started.**
+**Status: Completed (2026-12-14).**
 
-- [ ] Migration `V<timestamp UTC>__create_customer_auth_view.sql` (`id`, `document`, `active`).
-- [ ] Callback Flyway `afterMigrate` (Java): pula sem senha ou fora do MySQL; senão `CREATE USER IF NOT EXISTS`,
+- [x] Migration `V20261215015651__create_customer_auth_view.sql` (`id`, `document`, `active`).
+- [x] Callback Flyway `afterMigrate` (Java): pula sem senha ou fora do MySQL; senão `CREATE USER IF NOT EXISTS`,
       `ALTER USER ... IDENTIFIED BY`, `GRANT SELECT` só na view, no schema da conexão (D3).
-- [ ] Testes: startup cria a view (H2); callback pulado sem senha/em H2; com senha emite os 3 comandos (unitário com
+- [x] Testes: startup cria a view (H2); callback pulado sem senha/em H2; com senha emite os 3 comandos (unitário com
       `DataSource` simulado); log do callback sem a senha.
-- [ ] `cd-aws.yml`: `APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET` do environment `hml` em `secrets.env`;
+- [x] `cd-aws.yml`: `APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET` do environment `hml` em `secrets.env`;
       `secrets.env.example` atualizado. A senha do leitor chega pelo Secret `workshop-db` (`envFrom`), sem mudança no
       Deployment.
-- [ ] `docs/setup/aws-academy.md`: secret novo no environment `hml`; ordem de subida com a Lambda.
+- [x] `docs/setup/aws-academy.md`: secret novo no environment `hml`. A ordem de subida com a Lambda entra no CP7,
+      quando o repositório da Lambda existir (documentar agora descreveria um passo que ainda não funciona).
 
 Verificação: `./mvnw verify` verde; cobertura do código alterado ≥ 80% (`./mvnw verify` gera o JaCoCo).
+
+Evidência (2026-12-14): `./mvnw verify` verde, 961 testes (952 + 9: 7 no `CustomerAuthReaderCallbackTest`, 2 no
+`CustomerAuthViewMigrationTest`, que prova a view com 3 colunas e o callback registrado no Flyway pelo Spring Boot 4).
+JaCoCo: `CustomerAuthReaderCallback` 100% linhas / 92% ramos; `JwtTokenIssuer` 100% / 100%. Extras: o `cd-aws.yml`
+para com mensagem clara se o secret novo faltar no environment (em vez de *crash loop*); `.env.example`,
+`docker-compose.yml`, `docs/setup/configuration.md` e `docs/operations/ci-cd.md` atualizados. **Atenção:** criar
+`APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET` no environment `hml` (CP8) **antes** do próximo `CD AWS`.
 
 Commit sugerido: `feat(identity): add customer auth view and read-only database user`.
 

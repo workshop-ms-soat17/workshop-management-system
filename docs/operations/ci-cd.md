@@ -125,6 +125,7 @@ pula o `Revoke runner access` e deixaria o IP do runner liberado no load balance
 | Organization | Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Credenciais da sessão atual do lab (**AWS Details**); atualizar a cada Start Lab. Valem para os 4 repositórios |
 | Organization | Variable | `AWS_REGION` | `us-east-1` |
 | Environment `hml` | Secret | `APP_SECURITY_JWT_SECRET`, `APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET` | Os mesmos do `k8s/overlays/aws/secrets.env` local, para o Postman continuar assinando o webhook com o mesmo segredo |
+| Environment `hml` | Secret | `APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET` | Segredo do emissor da Lambda de CPF: **mesmo valor** do `CUSTOMER_AUTH_JWT_SECRET` do environment `hml` do `workshop-auth-lambda` e diferente de `APP_SECURITY_JWT_SECRET`. Sem ele, o `cd-aws.yml` para no passo "Write application secrets" |
 | Environment `hml` | Secret | `AWS_ALLOWED_CIDR` | Seu IP público + `/32`. É *secret*, e não *variable*: o GitHub imprime os valores de `env:` no topo de cada step e só mascara os *secrets*. O workflow valida o formato do mesmo jeito |
 
 O environment `hml` só aceita as branches `dev` e `main`. Não crie `AWS_*` no nível do repositório ou do environment:
