@@ -72,6 +72,8 @@ durante a sessão e mudam a cada **Start Lab**.
 1. Na página do lab, **AWS Details → AWS CLI → Show**. Nunca cole esses valores em chats, issues ou commits.
 2. Na Organization `workshop-ms-soat17`: **Settings → Secrets and variables → Actions → Secrets**, atualize
    `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_SESSION_TOKEN`. Uma atualização vale para os 4 repositórios.
+   Ao criar um secret, escolha *Repository access* = **Public repositories**: no plano Free da Organization, secrets
+   e variables não chegam a repositórios privados, e os 4 repositórios são públicos.
 3. Para usar `kubectl` no PC, copie o mesmo bloco para `~/.aws/credentials` (`%UserProfile%\.aws\credentials` no
    Windows), defina a região uma vez (`aws configure set region us-east-1`) e confira:
 
@@ -96,7 +98,8 @@ AWS CLI, e não pelo Terraform, porque a SCP do lab nega uma leitura que o provi
 estão no [`bootstrap/README.md`](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md)
 do `workshop-infra-k8s`.
 
-Registre o nome impresso na variable `TF_STATE_BUCKET` da Organization, e confira a variable `AWS_REGION`
+Registre o nome impresso na variable `TF_STATE_BUCKET` da Organization (*Repository access* = **Public
+repositories**), e confira a variable `AWS_REGION`
 (`us-east-1`). O nome do bucket tem sufixo aleatório, e não o número da conta, porque variables aparecem sem máscara
 nos logs públicos das pipelines.
 

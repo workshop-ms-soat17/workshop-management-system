@@ -1138,3 +1138,24 @@ Trava que impede o Kubernetes de terminar de apagar um objeto até alguém concl
 O `jq` lê JSON; com `-e`, termina com erro quando o resultado é vazio, `null` ou `false`. Com `pipefail`, isso faz o
 step falhar: `aws s3 cp <state> - | jq -e '.outputs.cluster_name.value | strings'` só passa se o `workshop-infra-k8s`
 já tiver sido aplicado (pré-condição D7). O state vai direto para o `jq` e nunca é impresso.
+
+### Drift (Terraform)
+
+Diferença entre o que o state diz que existe e o que existe de verdade na AWS, quase sempre porque alguém mexeu
+fora do Terraform (console, CLI). Aparece no `plan` como `to change` num recurso que ninguém alterou no código.
+Verbos do plano: `to add` = não existe; `to change` = existe, mas difere; `to destroy` = sai (replace = destroy +
+add). Por isso o `apply` da `main` deve dar `0 changed` depois da promoção
+([implementation-plan, CP8](../features/platform/terraform-pipeline-delivery/implementation-plan.md)).
+
+### Teste com pior caso inofensivo
+
+Ao testar uma guarda ou permissão, escolha a ação cujo pior resultado não causa dano se a hipótese estiver errada.
+No CP9, a credencial vencida foi testada com `destroy` (state vazio = nada a apagar), e não com `apply` (recriaria o
+ambiente e gastaria crédito). Analogia: testar a chave trancando uma garagem vazia, não dando partida num carro.
+
+### Revisão por amostragem de risco
+
+Em vez de ler todos os logs, identifica-se **onde** o dado sensível pode aparecer (ARNs do `plan`,
+`update-kubeconfig`) e confirma-se que todos os runs passam pelo **mesmo** mecanismo de proteção (`add-mask`); aí uma
+amostra de cada fonte vira evidência. O que não foi lido entra como risco residual aceito, registrado, e não como
+"tudo conferido" ([implementation-plan, CP11](../features/platform/terraform-pipeline-delivery/implementation-plan.md)).

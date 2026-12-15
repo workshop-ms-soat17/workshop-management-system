@@ -3,9 +3,9 @@
 | Campo | Valor |
 |---|---|
 | Feature | `terraform-pipeline-delivery` |
-| Status | In Progress |
+| Status | Implemented |
 | Responsável | Santiago Silvestre |
-| Atualizado em | 2026-12-12 |
+| Atualizado em | 2026-12-14 |
 | Aprovado por | Santiago Silvestre |
 | Aprovado em | 2026-12-12 |
 | Especificação técnica | `./technical-spec.md` (Approved, Santiago Silvestre, 2026-12-12) |
@@ -140,92 +140,139 @@ Commits sugeridos: `refactor(platform): consume aws infrastructure from the infr
 
 ### CP6 — PRs com o lab desligado
 
-**Status: Not started.**
+**Status: Completed (2026-12-12).**
 
 Fica **antes** do Start Lab de propósito: é a única forma de provar o pulo do plano (D3).
 
-- [ ] Push e PR das três branches para a `dev` (com pedido do Santiago).
-- [ ] `infra-k8s` e `infra-db`: `Terraform static checks` verde; `plan` verde com o aviso "plano pulado".
-- [ ] PR de teste no `infra-k8s` com um erro de `fmt` → `static` vermelho; fechar sem merge.
-- [ ] App: `CI` (`Quality gate`) verde.
+- [x] Push e PR das três branches para a `dev` (com pedido do Santiago). Push feito em 2026-12-12: commits
+      `b46d387`/`d0c6f7e` (`infra-k8s`, do Santiago), `27175ca` (`infra-db`, do Santiago), `9157c53`/`724d6c1` (app).
+      PRs: `workshop-infra-k8s#1`, `workshop-infra-db#1`, `workshop-management-system#3`.
+- [x] `infra-k8s` e `infra-db`: `Terraform static checks` verde; `plan` verde com o aviso "plano pulado".
+      Evidência: runs `49006412575` (`infra-k8s`) e `49006478931` (`infra-db`): static `success`, plan `success` com
+      o aviso de pulo (conferido pelo Santiago no Summary), `apply` e `destroy` `skipped` (evento `pull_request`).
+- [x] PR de teste no `infra-k8s` com um erro de `fmt` → `static` vermelho; fechar sem merge. Feito em 2026-12-12
+      durante o CP8 (branch `test/platform-fmt-check`, alinhamento do `=` removido em `variables.tf`), PR fechado e
+      branch apagada.
+- [x] App: `CI` (`Quality gate`) verde. Evidência: run `49006517567`.
 
 Verificação: links dos runs e print do aviso de pulo no resumo da execução.
 
 ### CP7 — 🔌 Configuração da Organization
 
-**Status: Not started.**
+**Status: Completed (2026-12-12).** Evidência do último item: re-run do `plan` no `infra-k8s#1` → `Plan: 17 to add,
+0 to change, 0 to destroy.`, artefato `terraform-plan` com `<conta>` no ARN da `LabRole` e `***` no log; re-run do
+`plan` no `infra-db#1` → vermelho em `Check that workshop-infra-k8s was applied` (D7 provada no `plan`). Conferido
+pelo Santiago.
 
-- [ ] Start Lab; credenciais em AWS Details (nunca no chat).
-- [ ] Bucket do state pelo `bootstrap/README.md`; nome registrado na variable `TF_STATE_BUCKET` da Organization.
-- [ ] Secrets da Organization `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_SESSION_TOKEN`, visíveis aos 4
-      repositórios; conferir a variable `AWS_REGION`.
-- [ ] **Precedência:** conferir que nenhum dos 4 repositórios tem `AWS_*` no nível do repositório ou do environment.
-- [ ] Environment `hml` do app: `APP_SECURITY_JWT_SECRET`, `APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET` e
-      `AWS_ALLOWED_CIDR`.
-- [ ] Re-executar o job `plan` do PR do `infra-k8s` → plano com o resumo e o artefato `plan.txt`, sem o número da
+- [x] Start Lab; credenciais em AWS Details (nunca no chat).
+- [x] Bucket do state pelo `bootstrap/README.md`; nome registrado na variable `TF_STATE_BUCKET` da Organization.
+      Bucket criado no CloudShell em 2026-12-12: `workshop-tfstate-d3e51927`.
+- [x] Secrets da Organization `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_SESSION_TOKEN`, visíveis aos 4
+      repositórios; conferir a variable `AWS_REGION`. Achado: no plano Free, o *Repository access* oferece
+      **Public repositories** (não "All repositories"), porque secrets da Organization não chegam a repositórios
+      privados; os 4 são públicos. Texto corrigido no CP11 (README e `bootstrap/README.md` do `infra-k8s`,
+      `docs/setup/aws-academy.md`; o README do `infra-db` só aponta para o do `infra-k8s`).
+- [x] **Precedência:** conferir que nenhum dos 4 repositórios tem `AWS_*` no nível do repositório ou do environment.
+      Conferido pelo Santiago: nenhum `AWS_*` sobrando.
+- [x] Environment `hml` do app: `APP_SECURITY_JWT_SECRET`, `APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET` e
+      `AWS_ALLOWED_CIDR` (segredos novos gerados com `RandomNumberGenerator`; HMAC guardado pelo Santiago para o
+      Postman).
+- [x] Re-executar o job `plan` do PR do `infra-k8s` → plano com o resumo e o artefato `plan.txt`, sem o número da
       conta.
 
 Verificação: telas de secrets e variables (só os nomes aparecem); `plan.txt` baixado e conferido.
 
 ### CP8 — 🔌 Ensaio de provisionamento e deploy
 
-**Status: Not started.**
+**Status: Completed (2026-12-12).**
 
-- [ ] Merge dos PRs de infra na `dev`.
-- [ ] Ordem errada: dispatch de `apply` do `infra-db` → erro D7, sem recursos criados.
-- [ ] Dispatch a partir de uma branch de teste → recusado pelo environment `hml`.
-- [ ] Dispatch de `apply` do `infra-k8s` a partir da `dev` → verde (cerca de 15 min).
-- [ ] Dois dispatches seguidos → o segundo espera o primeiro (concorrência).
-- [ ] Dispatch de `apply` do `infra-db` a partir da `dev` → verde.
-- [ ] Merge do PR do app na `dev`; dispatch do `cd-aws.yml` → smoke test verde.
-- [ ] Promoção `dev` → `main` dos dois repositórios de infra → `apply` automático verde, sem mudanças.
+- [x] Merge dos PRs de infra na `dev`.
+- [x] Ordem errada: dispatch de `apply` do `infra-db` → erro D7, sem recursos criados.
+- [x] Dispatch a partir de uma branch de teste → recusado pelo environment `hml` (`feat/platform-terraform-pipeline`,
+      `action = destroy` com `confirm` errado, para que nada fosse tocado mesmo se o environment falhasse).
+- [x] Dispatch de `apply` do `infra-k8s` a partir da `dev` → verde (cerca de 15 min).
+- [x] Dois dispatches seguidos → o segundo espera o primeiro (concorrência): segundo run em espera no grupo
+      `terraform-hml`.
+- [x] Dispatch de `apply` do `infra-db` a partir da `dev` → verde (depois da correção).
+      **Defeito encontrado (2026-12-12):** o primeiro run falhou com `No value for required variable "state_bucket"`. O workflow configurava o bucket do backend,
+      mas não a variável lida pelo `terraform_remote_state` (a technical-spec previa o `-var`; faltou na
+      implementação). O `plan` do PR não pegou porque a D7 o parou antes do Terraform. Correção: `TF_VAR_state_bucket`
+      no `env` do workflow (commit `b6cec47`, branch `fix/platform-db-state-bucket-var`).
+- [x] Merge do PR do app na `dev`; dispatch do `cd-aws.yml` → smoke test verde. Evidência: `Check database contract`
+      encontrou o `workshop-db`; ARN do cluster mascarado no `update-kubeconfig`; smoke test (readiness, login, `GET
+      /api/service-orders` = 200) verde; `Revoke runner access` verde.
+- [x] Promoção `dev` → `main` dos dois repositórios de infra → `apply` automático verde, sem mudanças. Evidência:
+      PRs `main` ← `dev` com `plan` = `No changes`; `apply` automático (push na `main`) com `0 added, 0 changed, 0
+      destroyed` no `infra-k8s` e depois no `infra-db`.
 
 Verificação: links dos runs; `No changes` no `apply` da `main`.
 
 ### CP9 — 🔌 Destruição e falhas
 
-**Status: Not started.**
+**Status: Completed (2026-12-14).**
 
-- [ ] `destroy` com `confirm` errado → recusado no primeiro passo.
-- [ ] `destroy` do `infra-k8s` com o banco vivo → recusado pela guarda D8.
-- [ ] `destroy` do `infra-db` → verde (namespace, app e load balancer removidos).
-- [ ] `destroy` do `infra-k8s` → verde.
-- [ ] Console: EKS, RDS, NAT Gateway, Elastic IP e load balancers vazios.
-- [ ] Depois de encerrar a sessão do lab: dispatch de `apply` → erro de credenciais no passo 2.
+- [x] `destroy` com `confirm` errado → recusado no primeiro passo.
+- [x] `destroy` do `infra-k8s` com o banco vivo → recusado pela guarda D8.
+- [x] `destroy` do `infra-db` → verde (namespace, app e load balancer removidos).
+- [x] `destroy` do `infra-k8s` → verde.
+- [x] Console: EKS, RDS, NAT Gateway, Elastic IP e load balancers vazios. Evidência (CloudShell, 2026-12-12):
+      `eks list-clusters` → `{"clusters": []}`; RDS, NAT, EIP, instâncias EC2 e ELB clássico → `[]`. Bucket
+      `workshop-tfstate-d3e51927` mantido de propósito.
+- [x] Depois de encerrar a sessão do lab: dispatch de **`destroy`** (`confirm = hml`) → erro de credenciais no passo
+      2. `destroy`, e não `apply`, porque com a credencial ainda válida um `apply` recriaria o ambiente inteiro; um
+      `destroy` sem recursos não faz nada. Evidência (2026-12-14, `infra-k8s`, `dev`, secrets de 12/12 vencidos):
+      `TF_STATE_BUCKET` passou; `Check configuration and credentials` falhou em 3 s com "Lab credentials expired or
+      missing: Start Lab and update the organization secrets"; nenhum passo do Terraform executou.
 
 Verificação: links dos runs e prints do console sem dados pessoais.
 
 ### CP10 — Rulesets com check obrigatório
 
-**Status: Not started.**
+**Status: Completed (2026-12-14).**
 
-- [ ] Ruleset `protect-dev-main` do `infra-k8s` e do `infra-db` exigindo `Terraform static checks`.
+- [x] Ruleset `protect-dev-main` do `infra-k8s` e do `infra-db` exigindo `Terraform static checks` (2026-12-14, sem
+      *Require branches to be up to date*: trabalho solo, só forçaria rebase a cada PR).
+- [x] PR `docs/platform-org-secrets-access` do `infra-k8s` mostra `Terraform static checks` como **Required**
+      (2026-12-14, conferido pelo Santiago). No `infra-db`, a configuração é idêntica; a prova visual fica para o
+      próximo PR natural (passo 4), sem PR artificial só para testar.
 
 Verificação: print do ruleset; um PR novo mostra o check como `Required`.
 
 ### CP11 — Segurança, documentação e encerramento
 
-**Status: Not started.**
+**Status: Completed (2026-12-14).**
 
-- [ ] Revisão de logs: buscar o número da conta, `arn:aws`, o e-mail e o IP nos logs dos runs dos CP6–CP9.
-- [ ] Tabela de revisão de segurança (abaixo) preenchida.
-- [ ] Glossário, lista de justificativas do vídeo e arquivo de continuidade atualizados.
-- [ ] `./mvnw verify` verde no app; status da feature `Implemented`.
+- [x] *Repository access* = **Public repositories** documentado (achado do CP7) e linha > 120 do CP8 quebrada.
+- [x] Revisão de logs: buscar o número da conta, `arn:aws`, o e-mail e o IP nos logs dos runs dos CP6–CP9.
+      Feita **por amostragem de risco** (2026-12-14): o número da conta só aparece nos ARNs que o `plan` imprime
+      (reimpressos pelo `apply`/`destroy`) e no `update-kubeconfig`; todos os runs passam pelo mesmo `add-mask`
+      (`terraform.yml` dos dois repositórios, nos jobs que tocam a AWS) e descartam a saída do
+      `get-caller-identity`. Amostra: `plan` do `infra-k8s#1` (re-run do CP7) → `arn:aws:iam::***:role/LabRole`,
+      30 máscaras, 0 números de 12 dígitos, 0 e-mails, IPs só em CIDRs da VPC/`0.0.0.0/0`; `CD AWS` do app (run
+      `49019023292`) → `arn:aws:eks:us-east-1:***:cluster/workshop`, 0 números de conta/e-mails, hostname do
+      load balancer exposto (ver tabela). Somada ao `plan.txt` do CP7. Os demais runs não foram lidos linha a linha
+      (risco residual aceito).
+- [x] Tabela de revisão de segurança (abaixo) preenchida (2026-12-14): nenhum achado crítico/alto em aberto.
+- [x] Glossário (drift, teste com pior caso inofensivo, revisão por amostragem de risco), lista de justificativas do
+      vídeo e arquivo de continuidade atualizados.
+- [x] `./mvnw verify` verde no app (2026-12-14, branch `docs/platform-terraform-pipeline-closure`, 936 testes).
+- [x] Status da feature `Implemented` (2026-12-14).
 
 ## Revisão de segurança
 
 | Item | Achado | Mitigação | Status |
 |---|---|---|---|
-| Validação de entrada e mass assignment | Inputs do `workflow_dispatch` (`action`, `confirm`) | Valores fixos validados no primeiro passo; chegam ao script só por `env:` | Pendente |
-| Autenticação e autorização | Quem pode aplicar ou destruir | Environment `hml` só para `dev`/`main`; PRs de fork sem secrets; sem `pull_request_target` | Pendente |
+| Validação de entrada e mass assignment | Inputs do `workflow_dispatch` (`action`, `confirm`) | Valores fixos validados no primeiro passo; chegam ao script só por `env:` | Resolvido (CP9: `confirm` errado recusado) |
+| Autenticação e autorização | Quem pode aplicar ou destruir | Environment `hml` só para `dev`/`main`; PRs de fork sem secrets; sem `pull_request_target` | Resolvido (CP8: dispatch de branch de teste recusado) |
 | Exposição de dados de cliente/veículo/operação | — | N/A: a pipeline não lê nem grava dados de negócio | N/A |
-| Segredos, credenciais e logs sensíveis | Número da conta no `role_arn` do plano e do `apply`; state com a senha do RDS | `add-mask` (D14); `sed` no artefato (D15); sem `tfplan` binário (D4); state lido só via `jq`; revisão de logs no CP11 | Pendente |
-| Precedência de secrets | Um `AWS_*` antigo no repositório ou environment esconderia o da Organization | Conferência no CP7 | Pendente |
-| SQL, persistência e migrations | Banco renomeado para `workshop_hml` | Banco recriado a cada sessão; o Flyway cria o schema; sem migration nova | Pendente |
-| Respostas de erro | Mensagens dos guards | Mensagens dizem o que fazer, sem ARN, endpoint ou número da conta | Pendente |
-| Dependências novas | `actions/cache`, `actions/upload-artifact` | Actions oficiais fixadas por SHA; Terraform e providers fixados pelo lock | Pendente |
+| Segredos, credenciais e logs sensíveis | Número da conta no `role_arn` do plano e do `apply`; state com a senha do RDS | `add-mask` (D14); `sed` no artefato (D15); sem `tfplan` binário (D4); state lido só via `jq`; revisão de logs no CP11 | Resolvido (CP11: amostragem por risco; residual aceito) |
+| Hostname do load balancer no log público | `<nome>.us-east-1.elb.amazonaws.com` no smoke test do `CD AWS` | Não identifica a conta; acesso restrito ao `AWS_ALLOWED_CIDR`; LB destruído ao fim de cada sessão; no passo 5 a app sai da internet (NLB interno, ADR-009) | Aceito (baixo) |
+| Precedência de secrets | Um `AWS_*` antigo no repositório ou environment esconderia o da Organization | Conferência no CP7; regra documentada nos READMEs e no guia | Resolvido (CP7: nenhum `AWS_*` sobrando) |
+| SQL, persistência e migrations | Banco renomeado para `workshop_hml` | Banco recriado a cada sessão; o Flyway cria o schema; sem migration nova | Resolvido (CP8: smoke test verde) |
+| Respostas de erro | Mensagens dos guards | Mensagens dizem o que fazer, sem ARN, endpoint ou número da conta | Resolvido (CP9: "Lab credentials expired or missing", D7, D8) |
+| Dependências novas | `actions/cache`, `actions/upload-artifact` | Actions oficiais fixadas por SHA; Terraform e providers fixados pelo lock | Resolvido |
 | Abuso de endpoints | — | N/A: nenhum endpoint novo ou alterado | N/A |
-| Destruição acidental | `destroy` disparado por engano | Só manual, com `confirm == "hml"`, e guarda de ordem (D8) | Pendente |
+| Destruição acidental | `destroy` disparado por engano | Só manual, com `confirm == "hml"`, e guarda de ordem (D8) | Resolvido (CP9: D8 recusou o destroy com o banco vivo) |
 
 ## Evidências de verificação
 
