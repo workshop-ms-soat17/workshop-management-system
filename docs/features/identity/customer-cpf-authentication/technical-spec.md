@@ -132,7 +132,8 @@ terraform/               # função, SG, regra no SG do RDS, rota/integração/p
 - Runtime `python3.12`, arquitetura `x86_64`, 256 MB, timeout 10 s, role `LabRole` (o lab não deixa criar role; L2
   da RFC-003).
 - Variáveis de ambiente (sem segredos): `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `JWT_SECRET_PARAMETER`,
-  `DB_PASSWORD_PARAMETER`, `TOKEN_TTL_SECONDS=900`, `TOKEN_ISSUER=workshop-customer-auth`.
+  `DB_PASSWORD_PARAMETER`, `TOKEN_TTL_SECONDS=900`. O emissor `workshop-customer-auth` é constante no código
+  (ajuste aceito por Santiago em 2026-12-17; previa a variável `TOKEN_ISSUER`, ver CP6 do plano).
 - Rede: subnets privadas do `infra-k8s`; SG próprio com saída só para 3306 (SG do RDS) e 443 (SSM via NAT).
 - Conexão MySQL com TLS (`ssl` exigido, como o `sslMode=REQUIRED` da app), reaproveitada entre invocações.
 - O ID vem como `BINARY(16)` e é convertido para UUID em texto com a mesma ordem de bytes que o Hibernate grava

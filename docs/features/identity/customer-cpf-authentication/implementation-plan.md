@@ -108,66 +108,117 @@ Commit sugerido: `feat(identity): add customer auth view and read-only database 
 
 ### CP4 — `workshop-infra-k8s`: esqueleto do HTTP API
 
-**Status: Not started.**
+**Status: Completed (2026-12-14).**
 
-- [ ] `aws_apigatewayv2_api` `workshop-hml` (HTTP) + `aws_apigatewayv2_stage` `$default` com `auto_deploy` e
+- [x] `aws_apigatewayv2_api` `workshop-hml` (HTTP) + `aws_apigatewayv2_stage` `$default` com `auto_deploy` e
       `default_route_settings` (`throttling_burst_limit = 10`, `throttling_rate_limit = 5`).
-- [ ] Outputs `http_api_id`, `http_api_execution_arn`, `http_api_endpoint`.
-- [ ] README: o HTTP API nasce aqui; a rota de autenticação vem do `workshop-auth-lambda`; o passo 5 acrescenta VPC
+- [x] Outputs `http_api_id`, `http_api_execution_arn`, `http_api_endpoint`.
+- [x] README: o HTTP API nasce aqui; a rota de autenticação vem do `workshop-auth-lambda`; o passo 5 acrescenta VPC
       Link, NLB e `/api`.
 
 Verificação: `terraform fmt -check`, `terraform validate` (sem backend) verdes.
+
+Evidência (2026-12-14, sem lab): `http_api.tf` novo; limites como variáveis com `validation`
+(`http_api_throttling_burst_limit`, `http_api_throttling_rate_limit`); `terraform fmt -check -recursive` e
+`terraform init -backend=false` + `terraform validate` verdes (Terraform 1.16.6, provider sem mudança no lock).
+Resumo do `apply` continua só com nomes (decisão da `terraform-pipeline-delivery`); no CP9 a URL vem dos outputs
+impressos pelo `terraform apply` ou de `aws apigatewayv2 get-apis` no CloudShell.
 
 Commit sugerido: `feat(platform): add http api skeleton for customer authentication`.
 
 ### CP5 — `workshop-infra-db`: credencial do leitor e contrato de conexão
 
-**Status: Not started.**
+**Status: Completed (2026-12-14).**
 
-- [ ] `random_password.customer_auth_reader` (24, sem especiais).
-- [ ] Chave `APP_CUSTOMER_AUTH_DB_READER_PASSWORD` no Secret `workshop-db`.
-- [ ] `aws_ssm_parameter` `SecureString` `/workshop/hml/customer-auth/db-reader-password`.
-- [ ] Outputs `db_address`, `db_port`, `database_name`, `rds_security_group_id`, `db_reader_username`,
+- [x] `random_password.customer_auth_reader` (24, sem especiais).
+- [x] Chave `APP_CUSTOMER_AUTH_DB_READER_PASSWORD` no Secret `workshop-db`.
+- [x] `aws_ssm_parameter` `SecureString` `/workshop/hml/customer-auth/db-reader-password`.
+- [x] Outputs `db_address`, `db_port`, `database_name`, `rds_security_group_id`, `db_reader_username`,
       `db_reader_password_parameter` (nome, não o valor).
-- [ ] Guarda do `destroy` (D7 da technical-spec): recusa enquanto o state do `auth-lambda` tiver recursos.
-- [ ] README: senha do leitor, parâmetro SSM e a ordem `auth-lambda` → `infra-db` no destroy.
+- [x] Guarda do `destroy` (D7 da technical-spec): recusa enquanto o state do `auth-lambda` tiver recursos.
+- [x] README: senha do leitor, parâmetro SSM e a ordem `auth-lambda` → `infra-db` no destroy.
 
 Verificação: `terraform fmt -check`, `terraform validate` verdes; nenhum output com valor secreto sem `sensitive`.
+
+Evidência (2026-12-14, sem lab): `fmt -check` e `init -backend=false` + `validate` verdes. Nenhum output carrega
+segredo (o da senha publica só o **nome** do parâmetro). Guarda nova "Check that the authentication Lambda is gone" no
+job `destroy`, no padrão da D8 (`head-object` + `jq`, state nunca impresso; state ausente = Lambda nunca aplicada =
+liberado). Resumo do `apply` aponta o próximo passo (app → Lambda). README: diagrama, contrato com a Lambda e ordem de
+destroy (Lambda → banco → cluster).
 
 Commit sugerido: `feat(platform): publish read-only database credential for customer authentication`.
 
 ### CP6 — `workshop-auth-lambda`: código e testes
 
-**Status: Not started.**
+**Status: Completed (2026-12-14).**
 
-- [ ] `src/auth/{cpf,token,repository,config,handler}.py` conforme a technical-spec; `requirements.txt` (`PyMySQL`,
+- [x] `src/auth/{cpf,token,repository,config,handler}.py` conforme a technical-spec; `requirements.txt` (`PyMySQL`,
       `PyJWT`, versões fixadas); `requirements-dev.txt` (`pytest`, `ruff`, `boto3`).
-- [ ] Testes: CPF (tabela de casos), handler (`200`/`400` sem consulta/`401` idêntico/`503`/não-JSON), contrato do
+- [x] Testes: CPF (tabela de casos), handler (`200`/`400` sem consulta/`401` idêntico/`503`/não-JSON), contrato do
       token, logs sem CPF completo nem token, conversão `BINARY(16)` → UUID com ID conhecido.
-- [ ] `pyproject.toml` com configuração do `ruff` e do `pytest`.
+- [x] `pyproject.toml` com configuração do `ruff` e do `pytest`.
 
 Verificação: `py -3.12 -m pytest` e `ruff check` verdes no PC.
+
+Evidência (2026-12-14, sem lab): 49 testes verdes; `ruff check` (regras E, W, F, I, B, UP, S, BLE) e
+`ruff format --check` verdes; cobertura 99% (`coverage` 7.18; descoberta só a criação do cliente `boto3`, que existe
+apenas na AWS). Os testes acharam um defeito antes de virar produção: `\d` do Python aceita dígitos Unicode
+(`１２３…` de largura cheia), que o `TaxId` da app recusa; corrigido com `re.ASCII`. CPFs dos testes são gerados pelo
+algoritmo. TLS com `SSLContext` explícito (com dicionário vazio o PyMySQL cairia para texto puro se o servidor não
+oferecesse TLS; conferido no fonte da versão instalada). **Desvio menor da technical-spec, registrado:** o emissor
+`workshop-customer-auth` é constante no código, não a variável `TOKEN_ISSUER`; a app só aceita esse valor, então a
+variável só poderia quebrar o login. O CP7 não define `TOKEN_ISSUER`. **Desvio aceito por Santiago em 2026-12-17.**
+Justificativa: o emissor faz parte do contrato entre a Lambda e a app, não é configuração de ambiente (não muda de um
+ambiente para outro nem é segredo). Mudar o valor exige alterar os dois lados juntos, por código e PR.
 
 Commit sugerido: `feat(identity): add cpf authentication lambda`.
 
 ### CP7 — `workshop-auth-lambda`: Terraform e pipeline
 
-**Status: Not started.**
+**Status: Completed (2026-12-14); workflow revisado com o Santiago em 2026-12-17, com 3 correções (abaixo).**
 
-- [ ] `terraform/`: backend S3 chave `auth-lambda/terraform.tfstate`; `terraform_remote_state` do `infra-k8s` e do
+- [x] `terraform/`: backend S3 chave `auth-lambda/terraform.tfstate`; `terraform_remote_state` do `infra-k8s` e do
       `infra-db`; SG da Lambda (saída 3306 → SG do RDS, 443); `aws_vpc_security_group_ingress_rule` no SG do RDS;
       `aws_lambda_function` (`python3.12`, `LabRole`, subnets privadas, 256 MB, 10 s, variáveis sem segredos);
       log group com retenção curta; integração `AWS_PROXY` 2.0, rota `POST /auth/customer`, `aws_lambda_permission`
       restrita ao `execution_arn`; lock file para as 3 plataformas.
-- [ ] `.github/workflows/terraform.yml` no padrão dos repos de infra: `static` (ruff + pytest + fmt/validate) →
+- [x] `.github/workflows/terraform.yml` no padrão dos repos de infra: `static` (ruff + pytest + fmt/validate) →
       `plan` (pulado sem credencial) → `apply` (push na `main` e dispatch) / `destroy` (dispatch com `confirm`);
       guarda D7 (`infra-db` aplicado); empacotamento com `pip --target` (D8); `put-parameter --overwrite` do
       `CUSTOMER_AUTH_JWT_SECRET` no SSM sem eco; máscara do número da conta; concorrência `terraform-hml`.
-- [ ] README: propósito, contrato da rota, segredos e rotação, ordem de subida/destroy, como testar.
+- [x] README: propósito, contrato da rota, segredos e rotação, ordem de subida/destroy, como testar.
 
 Verificação: `terraform fmt -check`/`validate` verdes; workflow revisado pelo Santiago.
 
+Evidência (2026-12-14, sem lab): `terraform fmt -check -recursive` e `init -backend=false` + `validate` verdes; lock
+com `aws` 6.69.1 e `archive` 2.7.1 para `linux_amd64`, `windows_amd64` e `darwin_arm64` (6 hashes `h1:`); YAML do
+workflow carregado sem erro (jobs `static`, `plan`, `apply`, `destroy`); `scripts/build-package.sh` rodado no PC
+(pacote com `auth`, `jwt`, `pymysql`); linhas ≤ 120 (exceto tabelas e links do README, como nos outros repos).
+Decisões de implementação (dentro da technical-spec, registradas para o vídeo):
+- **Versão do segredo como configuração:** `JWT_SECRET_VERSION` (versão do parâmetro SSM) é variável de ambiente da
+  função, não lida pelo código; uma rotação muda a configuração e a AWS descarta os ambientes quentes que guardavam
+  o segredo antigo. O `apply` só grava no SSM quando o valor mudou, para a versão não subir a cada execução.
+- **Empacotamento** num script único (`--only-binary`, `--platform manylinux2014_x86_64`, `--no-compile`), usado
+  por `plan`, `apply` e `destroy` (o `archive_file` é lido até no destroy); sem `.pyc`, o hash do zip só muda com
+  código ou dependência.
+- **Python do runner** (3.12 da imagem `ubuntu-24.04`, conferido no job) em vez de uma action a mais; venv por
+  causa da PEP 668.
+- **Guardas:** `plan`/`apply` exigem os outputs `http_api_id` (infra-k8s) e `db_reader_password_parameter`
+  (infra-db), o que também pega um `infra-db` antigo; o `destroy` exige que os dois states existam e apaga o
+  parâmetro SSM do segredo (criado pela CLI, fora do Terraform).
+- O job obrigatório mantém o nome `Terraform static checks` (o ruleset da Organization espera esse nome) e roda
+  também `ruff` e `pytest`.
+
+Correções da revisão (2026-12-17):
+- **Smoke test no `apply`:** CPF válido e não cadastrado → `401`, que só sai depois de ler o SSM e consultar o banco.
+  Antes, o `apply` ficava verde mesmo com o login em `503`. Não prova que a app aceita o token (CP9).
+- **Guarda do `destroy`:** confere os outputs dos dois states, não só a existência do arquivo (um stack destruído deixa
+  o objeto no bucket, vazio).
+- **Remoção do segredo no SSM:** só `ParameterNotFound` é tolerado; outro erro deixa o job vermelho, em vez de afirmar
+  que o segredo foi removido.
+
 Commit sugerido: `feat(platform): deploy cpf authentication lambda through the pipeline`.
+Commit sugerido (correções): `fix(platform): verify sign-in after apply and harden lambda destroy`.
 
 ### CP8 — Configuração no GitHub e PRs (sem lab)
 
