@@ -222,61 +222,109 @@ Commit sugerido (correções): `fix(platform): verify sign-in after apply and ha
 
 ### CP8 — Configuração no GitHub e PRs (sem lab)
 
-**Status: Not started.**
+**Status: Completed (2026-12-17).**
 
-- [ ] Gerar o segredo do emissor (`RandomNumberGenerator`, 48 bytes em Base64) e gravar `CUSTOMER_AUTH_JWT_SECRET`
+- [x] Gerar o segredo do emissor (`RandomNumberGenerator`, 48 bytes em Base64) e gravar `CUSTOMER_AUTH_JWT_SECRET`
       no environment `hml` do `workshop-auth-lambda` e `APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET` no da app (mesmo
       valor). Nunca no chat.
-- [ ] Ruleset `protect-dev-main` do `workshop-auth-lambda` exigindo `Terraform static checks` (ou o nome do job).
-- [ ] PRs nos 4 repositórios → `static` verde, `plan` pulado com aviso → merge na `dev` (ordem: `infra-k8s`,
+- [x] Ruleset `protect-dev-main` do `workshop-auth-lambda` exigindo `Terraform static checks` (ou o nome do job).
+- [x] PRs nos 4 repositórios → `static` verde, `plan` pulado com aviso → merge na `dev` (ordem: `infra-k8s`,
       `infra-db`, app, `auth-lambda`).
 
 Verificação: links dos PRs; selo **Required** no PR da Lambda.
 
+Evidência (2026-12-17): PRs `infra-k8s#5`, `infra-db#4`, app `#5` e `auth-lambda#1` mergeados na `dev`, com `plan`
+pulado (lab desligado). Dois achados:
+- O ruleset da **app** exigia status checks, mas com a lista **vazia** desde 2026-12-10; agora exige `Quality gate`. O da
+  Lambda passou a exigir `Terraform static checks`.
+- O `Quality gate` do PR da app falhou: `CustomerAuthViewMigrationTest` usava um CPF repetido em outros testes, e a ordem
+  das classes difere entre Windows e Linux. Reproduzido com `-Dsurefire.runOrder=reversealphabetical` e corrigido em
+  `306aa9e`; 961 testes verdes nas duas ordens.
+
 ### CP9 — 🔌 Ensaio de ponta a ponta
 
-**Status: Not started.**
+**Status: Completed (2026-12-17/18), com 2 ressalvas (abaixo).**
 
-- [ ] Start Lab; atualizar os 3 secrets `AWS_*` da Organization.
-- [ ] Dispatch `apply` do `auth-lambda` antes do `infra-db` → recusado pela guarda D7.
-- [ ] `apply` `infra-k8s` → `apply` `infra-db` → `CD AWS` (app cria a view e o leitor) → `apply` `auth-lambda`.
-- [ ] `curl` no `http_api_endpoint`: cliente ativo → `200`; CPF inválido → `400`; CPF válido inexistente e cliente
+- [x] Start Lab; atualizar os 3 secrets `AWS_*` da Organization.
+- [x] Dispatch `apply` do `auth-lambda` antes do `infra-db` → recusado pela guarda D7.
+- [x] `apply` `infra-k8s` → `apply` `infra-db` → `CD AWS` (app cria a view e o leitor) → `apply` `auth-lambda`.
+- [x] `curl` no `http_api_endpoint`: cliente ativo → `200`; CPF inválido → `400`; CPF válido inexistente e cliente
       inativo → `401` idênticos; rajada acima do limite → `429`.
-- [ ] Token usado em `GET /api/service-orders/{id}/status` e `GET /api/estimates/...` pela URL atual da app → `200`;
+- [x] Token usado em `GET /api/service-orders/{id}/status` e `GET /api/estimates/...` pela URL atual da app → `200`;
       em `/api/customers` → `403`.
-- [ ] Pod `mysql` temporário com `customer_auth_reader`: `SELECT` na view funciona; `INSERT` na view e `SELECT` em
+- [x] Pod `mysql` temporário com `customer_auth_reader`: `SELECT` na view funciona; `INSERT` na view e `SELECT` em
       `customers` → negados.
-- [ ] CloudWatch Logs da Lambda: só os 2 últimos dígitos do CPF; nenhum token.
-- [ ] `destroy` `infra-db` com a Lambda viva → recusado; `destroy` `auth-lambda` → `infra-db` → `infra-k8s`; anotar o
+- [x] CloudWatch Logs da Lambda: só os 2 últimos dígitos do CPF; nenhum token.
+- [x] `destroy` `infra-db` com a Lambda viva → recusado; `destroy` `auth-lambda` → `infra-db` → `infra-k8s`; anotar o
       tempo de liberação da ENI; conferência no CloudShell (Lambda, ENIs, RDS, EKS, NAT, LB, HTTP API vazios).
 
 Verificação: saídas sem dados pessoais (`<conta>` no lugar do número), links dos runs.
 
+Evidência (2026-12-17, 22h38 a 2026-12-18, 0h01; tudo a partir da `dev`):
+
+| Etapa | Resultado | Tempo |
+|---|---|---|
+| `apply` da Lambda antes da infra | Recusado pela guarda D7 ([run](https://github.com/workshop-ms-soat17/workshop-auth-lambda/actions/runs/50202735648)) | 20 s |
+| `apply` do `infra-k8s` | Verde ([run](https://github.com/workshop-ms-soat17/workshop-infra-k8s/actions/runs/50202839896)) | 15min48s |
+| `apply` do `infra-db` | Verde ([run](https://github.com/workshop-ms-soat17/workshop-infra-db/actions/runs/50205245320)) | ~7 min |
+| `CD AWS` | Verde; 26 migrations e leitor criado no MySQL ([run](https://github.com/workshop-ms-soat17/workshop-management-system/actions/runs/50206209208)) | 1min34s |
+| `apply` da Lambda | Verde, com o smoke test em `401` | ~5 min |
+| `destroy` do `infra-db` com a Lambda viva | Recusado: "workshop-auth-lambda still has resources" | — |
+| `destroy` da Lambda | Verde ([run](https://github.com/workshop-ms-soat17/workshop-auth-lambda/actions/runs/50208946280)); última ENI liberada ~19 min após a função sumir | 20 min |
+| `destroy` do `infra-db` | Verde ([run](https://github.com/workshop-ms-soat17/workshop-infra-db/actions/runs/50211753110)) | 2min18s |
+| `destroy` do `infra-k8s` | Verde ([run](https://github.com/workshop-ms-soat17/workshop-infra-k8s/actions/runs/50212135145)) | 12min10s |
+
+- **Login e autorização (16 de 16 verificações):** ativo `200`; CPF inválido `400`; inexistente e inativo `401` com corpo
+  idêntico; app aceita o token no status da OS (`200`) e nega `/api/customers` (`403`).
+- **Throttling:** de 80 requisições em rajada, 24 atendidas e 56 com `429`.
+- **Banco:** `customer_auth_reader` lê a view; `INSERT` na view e `SELECT` em `customers` e `user_accounts` negados
+  (erro 1142).
+- **Logs da Lambda (128 mensagens):** nenhum token, nenhum CPF completo, nenhum erro. Primeira chamada 2,8 s; mediana 9 ms.
+- **Conferência final:** EKS, EC2, RDS, NAT, IP, LB, volumes, VPC, ENI, Lambda, HTTP API, SSM e log groups vazios; só o
+  bucket do state permanece, de propósito.
+
+Ressalvas:
+- A guarda D7 parou na falta do `infra-k8s`; a recusa pela falta só do `infra-db` usa a mesma checagem, mas não foi
+  exercitada no lab.
+- Em `GET /api/estimates/{id}`, o token passou pela segurança, mas com orçamento inexistente (`404`). A leitura de um
+  orçamento real fica para o ensaio da `customer-ownership-check`.
+
 ### CP10 — Segurança, documentação e encerramento
 
-**Status: Not started.**
+**Status: In progress (2026-12-18).**
 
-- [ ] Postman: request `POST /auth/customer` (variáveis `authBaseUrl`, `cpf`; salva `customerToken`) e uso do token;
+- [x] Postman: request `POST /auth/customer` (variáveis `authBaseUrl`, `cpf`; salva `customerToken`) e uso do token;
       `docs/api/manual-testing.md` com pré-requisitos, ordem e resultados esperados.
-- [ ] Revisão de logs dos runs por amostragem de risco (como no CP11 da `terraform-pipeline-delivery`).
+- [x] Revisão de logs dos runs por amostragem de risco (como no CP11 da `terraform-pipeline-delivery`).
 - [ ] Tabela de segurança preenchida; achados críticos/altos resolvidos.
 - [ ] Glossário, lista do vídeo e arquivo de continuidade; README dos 4 repositórios coerentes.
 - [ ] `./mvnw verify` verde; status `Implemented`.
+
+Evidência parcial (2026-12-18, sem lab): pasta `Customer sign-in by CPF (AWS only)` com 6 requests, dentro de `Isolated`
+(fora do `make e2e`, porque a rota só existe na AWS). Newman: 13 de 13 asserções verdes contra o código real da Lambda,
+com repositório em memória e as rotas da app em um stub que confere a assinatura do token. Contra a AWS, as requests
+ainda não rodaram: ficam para a próxima subida do lab, junto com a leitura de um orçamento real (ressalva do CP9).
 
 ## Revisão de segurança
 
 | Item | Achado | Mitigação | Status |
 |---|---|---|---|
-| Validação de entrada | CPF de origem externa | Normalização + dígitos verificadores antes de qualquer consulta; corpo inválido = `400` | Pendente |
-| Autenticação e autorização | Login só por CPF (limitação aceita) | Token de 15 min, só `CUSTOMER`, throttling, `401` idêntico | Pendente |
-| Forja de token | Segredo da Lambda vazado | `kid` + segredo por emissor: só forja `CUSTOMER`; rotação documentada | Pendente |
-| Posse do `CUSTOMER` | Cliente lê/decide OS e Estimate de outro (pré-existente, agravado) | Feature `customer-ownership-check`, obrigatória antes da entrega | Pendente (fora desta feature) |
-| Exposição de dados | Lambda lê o cadastro | View com 3 colunas; leitor só com `SELECT` na view | Pendente |
-| Segredos e logs | Segredo do emissor, senha do leitor, CPF, token | SSM `SecureString`, environment `hml`, Secret do K8s; logs com 2 dígitos; máscara da conta | Pendente |
-| SQL e migrations | Consulta da Lambda; callback com `CREATE USER` | Consulta parametrizada; callback idempotente, sem senha em arquivo, só no MySQL | Pendente |
-| Respostas de erro | `400`/`401`/`503` | Mensagens fixas, sem detalhe interno | Pendente |
-| Dependências novas | `PyMySQL`, `PyJWT`, `ruff`, `pytest` | Versões fixadas; dependências puras; scan no CI quando disponível | Pendente |
-| Abuso do endpoint | Enumeração e força bruta | `401` idêntico, throttling por rota; limitação sem WAF registrada | Pendente |
+| Validação de entrada | CPF de origem externa | Formato e dígitos verificadores antes de qualquer consulta; só o campo `cpf` é lido do corpo | Resolvido (CP6: testes; CP9: `400` na AWS) |
+| Autenticação | Login só por CPF, que não é segredo | Token de 15 min, só `CUSTOMER`, throttling, `401` idêntico | Aceito (limitação do enunciado, RFC-004) |
+| Forja de token | Segredo da Lambda vazado | `kid` + segredo por emissor: só forja `CUSTOMER`; a app não sobe com segredos iguais; rotação no README da Lambda | Resolvido (CP2: token da Lambda com `ADMIN` = `401`) |
+| Posse do `CUSTOMER` | Cliente com o ID de uma OS ou de um orçamento alheio lê e decide (pré-existente, agravado pelo login por CPF) | Feature `customer-ownership-check`, obrigatória antes da entrega | **Aberto** (fora desta feature) |
+| Permissão no catálogo de serviços | `/api/catalog-services/**` não tem regra própria e aceita qualquer papel: um token `CUSTOMER` cria, altera preço e arquiva serviços (pré-existente, agravado; provado em 2026-12-18: `201`, `200`, `204`) | Restringir a escrita a `MANAGER`/`ADMIN`, com teste na matriz, na feature `customer-ownership-check` (escopo decidido por Santiago em 2026-12-18) | **Aberto (alto)**: aguarda a `customer-ownership-check` |
+| Exposição de dados | Lambda lê o cadastro | View com 3 colunas; leitor só com `SELECT` na view | Resolvido (CP9: `customers` e `user_accounts` negados) |
+| Segredos e logs da Lambda | Segredo do emissor, senha do leitor, CPF, token | SSM `SecureString`; variáveis só com nomes de parâmetros; log com 2 dígitos do CPF | Resolvido (CP9: 128 mensagens conferidas) |
+| Logs públicos das pipelines | Número da conta, ARN, e-mail, IP, segredos | `add-mask`, `sed` no artefato do plano, secrets do environment | Resolvido (2026-12-18): logs completos dos 3 `apply` e do CD AWS de 2026-12-17 varridos; ARNs mascarados; nenhum número de conta, e-mail, IP público, chave ou token. Aparecem endpoints de recursos já destruídos e a senha de bootstrap, já pública no repositório |
+| SQL e migrations | Consulta da Lambda; callback com `CREATE USER` | Consulta parametrizada; nome do schema validado por lista permitida; callback idempotente, sem senha em arquivo | Resolvido (CP3, CP9) |
+| Conexão com o banco | Certificado do RDS não é verificado | TLS obrigatório, dentro da VPC privada; mesmo critério da app (`sslMode=REQUIRED`) | Aceito (baixo) |
+| Respostas de erro | `400`/`401`/`503` | Mensagens fixas, sem detalhe interno; `Cache-Control: no-store` | Resolvido (CP6) |
+| Dependências novas | `PyMySQL` 1.2.4, `PyJWT` 2.15.1 (as de teste não vão no pacote) | Versões fixadas; nenhuma vulnerabilidade conhecida no PyPI em 2026-12-18; scan no CI fica como evolução | Resolvido |
+| Abuso do endpoint | Enumeração e força bruta | `401` idêntico; throttling (CP9: 56 de 80 com `429`). O limite soma todos os clientes: um abusador pode causar `429` aos demais; por IP exigiria WAF, que o HTTP API não aceita | Aceito (médio) |
+
+**Conclusão parcial (2026-12-18):** a feature não pode ser marcada `Implemented` enquanto houver achado alto aberto
+(`AGENTS.md`, "Security review").
 
 ## Evidências de verificação
 

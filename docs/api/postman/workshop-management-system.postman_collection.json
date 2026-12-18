@@ -36,6 +36,9 @@
     { "key": "metricFrom", "value": "" },
     { "key": "metricTo", "value": "" },
     { "key": "authToken", "value": "" },
+    { "key": "authBaseUrl", "value": "" },
+    { "key": "cpf", "value": "{{customerTaxId}}" },
+    { "key": "customerToken", "value": "" },
     { "key": "intakeCustomerTaxId", "value": "" },
     { "key": "intakeLicensePlate", "value": "" },
     { "key": "intakeReceivedLicensePlate", "value": "" },
@@ -2175,6 +2178,231 @@
       "name": "Isolated (run manually, not part of the full-collection E2E run)",
       "description": "Estas requisições arquivam/desativam recursos usados pelas demais pastas ou só se aplicam a um estado condicional. Rodar a collection inteira via Collection Runner/Newman do início ao fim NÃO deve incluir esta pasta; execute cada item aqui manualmente e isoladamente, quando necessário.",
       "item": [
+        {
+          "name": "Customer sign-in by CPF (AWS only)",
+          "description": "Login do cliente por CPF: HTTP API Gateway + Lambda (repositório workshop-auth-lambda), sem conta de usuário. Só existe na AWS: preencha authBaseUrl com a URL do HTTP API, sem barra no final. Ordem, pré-requisitos e resultados esperados em docs/api/manual-testing.md.",
+          "item": [
+            {
+              "name": "Sign in customer by CPF",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "const body = pm.response.json();",
+                      "pm.test('Response includes a CUSTOMER token', function () {",
+                      "    pm.expect(body.token).to.be.a('string').and.not.empty;",
+                      "    pm.expect(body.role).to.eql('CUSTOMER');",
+                      "    pm.expect(body.expiresAt).to.match(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/);",
+                      "});",
+                      "pm.collectionVariables.set('customerToken', body.token);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cpf\": \"{{cpf}}\"\n}"
+                },
+                "url": "{{authBaseUrl}}/auth/customer",
+                "description": "Troca o CPF de um cliente ativo por um JWT de papel CUSTOMER, válido por 15 minutos, e grava customerToken. Por padrão, cpf aponta para customerTaxId, o CPF gerado por \"Create customer\". Use só CPFs gerados. 503 = banco ou SSM indisponível, ou a aplicação ainda não criou a view."
+              }
+            },
+            {
+              "name": "Sign in with invalid CPF (expect 400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                      "pm.test('Error code is INVALID_CPF', function () {",
+                      "    pm.expect(pm.response.json().code).to.eql('INVALID_CPF');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cpf\": \"12345678900\"\n}"
+                },
+                "url": "{{authBaseUrl}}/auth/customer",
+                "description": "Dígitos verificadores errados: a Lambda recusa antes de consultar o banco."
+              }
+            },
+            {
+              "name": "Sign in with unknown CPF (expect 401)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "// Checksum-valid CPF that was never registered: reaches the database and finds nothing.",
+                      "function checkDigit(digits) {",
+                      "    const sum = digits.reduce((acc, digit, index) => acc + digit * (digits.length + 1 - index), 0);",
+                      "    const remainder = sum % 11;",
+                      "    return remainder < 2 ? 0 : 11 - remainder;",
+                      "}",
+                      "let digits;",
+                      "do {",
+                      "    digits = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));",
+                      "} while (new Set(digits).size === 1);",
+                      "digits.push(checkDigit(digits));",
+                      "digits.push(checkDigit(digits));",
+                      "pm.variables.set('unknownCpf', digits.join(''));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Error code is CUSTOMER_AUTHENTICATION_FAILED', function () {",
+                      "    pm.expect(pm.response.json().code).to.eql('CUSTOMER_AUTHENTICATION_FAILED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cpf\": \"{{unknownCpf}}\"\n}"
+                },
+                "url": "{{authBaseUrl}}/auth/customer",
+                "description": "CPF válido e sem cadastro, gerado a cada envio. Um cliente arquivado recebe a mesma resposta, para a API não revelar quais CPFs existem."
+              }
+            },
+            {
+              "name": "Get service order status as customer",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Response is the requested service order', function () {",
+                      "    pm.expect(pm.response.json().id).to.eql(pm.variables.get('serviceOrderId'));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{customerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/service-orders/{{serviceOrderId}}/status",
+                "description": "Usa customerToken no lugar de authToken: prova que a aplicação aceita o token emitido pela Lambda. 401 = token vencido (15 minutos) ou segredos diferentes nos dois environments hml."
+              }
+            },
+            {
+              "name": "Get estimate as customer",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Response is the requested estimate', function () {",
+                      "    pm.expect(pm.response.json().id).to.eql(pm.variables.get('estimateId'));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{customerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/estimates/{{estimateId}}",
+                "description": "Exige um orçamento gerado (passo \"Generate estimate\" do roteiro principal)."
+              }
+            },
+            {
+              "name": "List customers as customer (expect 403)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 403', function () { pm.response.to.have.status(403); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{customerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/customers",
+                "description": "O token é válido, mas o papel CUSTOMER não tem permissão na rota administrativa."
+              }
+            }
+          ]
+        },
         {
           "name": "Decide estimate lines via external gateway (HMAC)",
           "event": [
