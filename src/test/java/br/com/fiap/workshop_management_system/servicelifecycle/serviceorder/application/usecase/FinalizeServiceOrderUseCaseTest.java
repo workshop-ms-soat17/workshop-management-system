@@ -52,7 +52,7 @@ class FinalizeServiceOrderUseCaseTest {
     @Test
     void finalizesAndPersistsACompletedServiceOrder() {
         ServiceOrder serviceOrder = completedServiceOrder();
-        when(repository.findById(serviceOrder.id())).thenReturn(Optional.of(serviceOrder));
+        when(repository.findByIdForUpdate(serviceOrder.id())).thenReturn(Optional.of(serviceOrder));
 
         ServiceOrderResponse response = useCase.execute(serviceOrder.id(), new FinalizeServiceOrderRequest(true));
 
@@ -64,7 +64,7 @@ class FinalizeServiceOrderUseCaseTest {
     void rejectsFinalizingWhenServiceOrderIsNotCompleted() {
         ServiceOrder serviceOrder = ServiceOrder.create(
                 UUID.randomUUID(), UUID.randomUUID(), vehicleSnapshot, "Initial assessment");
-        when(repository.findById(serviceOrder.id())).thenReturn(Optional.of(serviceOrder));
+        when(repository.findByIdForUpdate(serviceOrder.id())).thenReturn(Optional.of(serviceOrder));
 
         assertThrows(IllegalStateException.class,
                 () -> useCase.execute(serviceOrder.id(), new FinalizeServiceOrderRequest(true)));
@@ -75,7 +75,7 @@ class FinalizeServiceOrderUseCaseTest {
     @Test
     void rejectsFinalizingWhenVehicleWasNotDelivered() {
         ServiceOrder serviceOrder = completedServiceOrder();
-        when(repository.findById(serviceOrder.id())).thenReturn(Optional.of(serviceOrder));
+        when(repository.findByIdForUpdate(serviceOrder.id())).thenReturn(Optional.of(serviceOrder));
 
         assertThrows(IllegalStateException.class,
                 () -> useCase.execute(serviceOrder.id(), new FinalizeServiceOrderRequest(false)));
@@ -86,7 +86,7 @@ class FinalizeServiceOrderUseCaseTest {
     @Test
     void rejectsFinalizingWhenServiceOrderDoesNotExist() {
         UUID serviceOrderId = UUID.randomUUID();
-        when(repository.findById(serviceOrderId)).thenReturn(Optional.empty());
+        when(repository.findByIdForUpdate(serviceOrderId)).thenReturn(Optional.empty());
 
         assertThrows(NoSuchElementException.class,
                 () -> useCase.execute(serviceOrderId, new FinalizeServiceOrderRequest(true)));

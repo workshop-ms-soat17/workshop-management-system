@@ -117,6 +117,51 @@ class ServiceOrderRepositoryImplTest {
     }
 
     @Test
+    void recordsNominalStatusEntryOnlyWhenTheTransitionCommits() {
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        UUID orderId = transactions.execute(status -> {
+            ServiceOrder order = ServiceOrder.create(UUID.randomUUID(), UUID.randomUUID(),
+                    new VehicleSnapshot("ABC1D23", "Fiat", "Uno", 2015), Priority.NORMAL,
+                    "Initial assessment", STARTED_AT);
+            repository.save(order);
+            return order.id();
+        });
+
+        transactions.executeWithoutResult(status -> {
+            ServiceOrder order = repository.findByIdForUpdate(orderId).orElseThrow();
+            order.assignDiagnosisAssignee(UUID.randomUUID());
+            order.performDiagnosis(List.of(), UUID.randomUUID(), STARTED_AT);
+            repository.save(order);
+            status.setRollbackOnly();
+        });
+        transactions.executeWithoutResult(status -> {
+            ServiceOrderJpaEntity stored = entityManager.find(ServiceOrderJpaEntity.class, orderId);
+            assertEquals(ServiceOrderStatus.RECEIVED, stored.getStatusSnapshot());
+            assertEquals(STARTED_AT, stored.getNominalStatusEnteredAt());
+
+            ServiceOrder order = repository.findByIdForUpdate(orderId).orElseThrow();
+            order.assignDiagnosisAssignee(UUID.randomUUID());
+            order.performDiagnosis(List.of(), UUID.randomUUID(), STARTED_AT);
+            repository.save(order);
+        });
+        transactions.executeWithoutResult(status -> {
+            ServiceOrderJpaEntity stored = entityManager.find(ServiceOrderJpaEntity.class, orderId);
+            assertEquals(ServiceOrderStatus.IN_DIAGNOSIS, stored.getStatusSnapshot());
+            Instant enteredAt = stored.getNominalStatusEnteredAt();
+            assertTrue(enteredAt.isAfter(STARTED_AT));
+
+            ServiceOrder order = repository.findByIdForUpdate(orderId).orElseThrow();
+            order.definePriority(Priority.URGENT);
+            repository.save(order);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertEquals(enteredAt, entityManager.find(ServiceOrderJpaEntity.class, orderId)
+                    .getNominalStatusEnteredAt());
+        });
+    }
+
+    @Test
     void serializesConcurrentFindsForUpdateOnTheSameServiceOrder() throws Exception {
         TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
         UUID serviceOrderId = transactionTemplate.execute(status -> {

@@ -1,0 +1,142 @@
+# Dashboard de observabilidade — New Relic
+
+A primeira versão do [dashboard](workshop-dashboard.json) contém três páginas. A página **Aplicação** usa
+métricas HTTP e logs do agente OpenTelemetry. No topo, os cartões mostram o total de requisições
+com código HTTP, o percentual de sucesso (2xx e 3xx) e o de erro (4xx e 5xx), no ambiente e
+período selecionados. **Ordens de serviço** usa os eventos de abertura, saída de
+etapa e falha de processamento. **Infraestrutura (hml)** usa os sinais do Kubernetes e do Synthetics.
+
+## Importar
+
+1. Copie o conteúdo de [workshop-dashboard.json](workshop-dashboard.json), já configurado para a
+   conta `8864629`. Para usar outra conta, encontre o ID em **Administration → Access management →
+   Accounts** e substitua todas as ocorrências de `"accountId": 8864629` pelo novo número sem aspas.
+   [Como localizar o Account ID](https://docs.newrelic.com/docs/accounts/accounts-billing/account-structure/account-id/).
+2. No New Relic, abra **Dashboards → Import dashboard**, cole o JSON, selecione a conta e salve.
+3. No painel, selecione **Local** e o período dos testes.
+
+Para atualizar o mesmo dashboard, use **Manage JSON** com a versão revisada do arquivo.
+[Documentação de importação](https://docs.newrelic.com/docs/query-your-data/explore-query-data/dashboards/dashboards-charts-import-export-data/).
+
+## Validação incremental
+
+- Use o [guia de Compose](../../setup/local-docker-compose.md#observabilidade-no-new-relic) para habilitar
+  a exportação. Considere as portas escolhidas na sua máquina. Se o kind ocupar 8080 e 8025, use
+  `APP_PORT=8081` e `MAILPIT_UI_PORT=8026`.
+- Selecione um intervalo recente e faça uma consulta protegida. Na página Aplicação, confira a rota,
+  status HTTP e trace ID. A métrica de latência usa a unidade de segundos do histograma HTTP do agente.
+- Execute o [fluxo principal de OS](../../api/manual-testing.md#sequência-executável) e compare os
+  eventos de abertura e saída de etapa com os estados retornados pela API. A contagem diária usa a
+  data de ocorrência em São Paulo. O tempo médio usa uma amostra por identificador de passagem, com
+  deduplicação por agregação aninhada. Para alto volume, o limite de facetas da consulta precisa de
+  validação adicional.
+- Na homologação, a página de infraestrutura espera que o nome do cluster na integração New Relic
+  seja `workshop-hml`, o namespace seja `workshop` e o monitor de health seja
+  `workshop-hml-health`. Os gráficos dessa página ficam vazios até a coleta correspondente ser ativada.
+  CPU e memória representam a média por contêiner de cada workload. O uptime considera as checagens
+  executadas durante o período selecionado.
+
+As consultas da V1 aguardam validação de resultados na conta. Para investigar uma série sem dados,
+execute a consulta no Query builder e confira os nomes e tipos dos atributos ingeridos.
+
+Referências: [NRQL](https://docs.newrelic.com/docs/nrql/nrql-syntax-clauses-functions/),
+[variáveis de dashboard](https://docs.newrelic.com/docs/query-your-data/explore-query-data/dashboards/dashboard-template-variables/),
+[agregações aninhadas](https://docs.newrelic.com/docs/nrql/using-nrql/nested-aggregation-make-ordered-computations-single-query/)
+e [Kubernetes](https://docs.newrelic.com/attribute-dictionary/).
+
+## Preparar homologação
+
+### Aplicação Java
+
+No GitHub Actions, configure o secret `NEW_RELIC_LICENSE_KEY` da Organization para o repositório da
+aplicação. No environment `hml`, configure a variável `NEW_RELIC_OTLP_ENDPOINT` caso a conta use
+outra região. O workflow CD AWS usa o endpoint US por padrão e valida o endpoint quando a chave
+estiver presente. A pipeline grava a configuração no Secret `workshop-app` que o Deployment já
+consome. Para deploy manual, use o bloco opcional de `k8s/overlays/aws/secrets.env.example` como
+referência.
+
+### Kubernetes
+
+Após iniciar o laboratório e selecionar o contexto EKS correto, prepare o Helm 3 e o Secret
+`newrelic-license` no namespace `newrelic`, com a chave `license-key` fornecida fora do Git.
+A configuração [nri-bundle-values.yaml](nri-bundle-values.yaml) referencia esse Secret e coleta
+CPU, memória e eventos. A coleta de logs dos containers fica desativada para evitar duplicação
+com o agente Java. A versão 9.0.3 foi selecionada com base nas
+[notas oficiais do chart](https://docs.newrelic.com/docs/release-notes/infrastructure-release-notes/kubernetes-integration-release-notes/).
+
+```bash
+kubectl config current-context
+kubectl auth can-i create clusterroles
+kubectl auth can-i create daemonsets -n newrelic
+helm repo add newrelic https://helm-charts.newrelic.com
+helm repo update
+helm template newrelic-bundle newrelic/nri-bundle --version 9.0.3 \
+  --namespace newrelic -f docs/operations/new-relic/nri-bundle-values.yaml
+```
+
+Revise os manifests gerados, as permissões e os recursos no EKS. Como o agent coleta a partir
+dos nodes, valide as permissões reais no laboratório antes de instalar.
+
+```bash
+helm upgrade --install newrelic-bundle newrelic/nri-bundle --version 9.0.3 \
+  --namespace newrelic -f docs/operations/new-relic/nri-bundle-values.yaml --wait
+kubectl -n newrelic get pods,deployments,daemonsets
+```
+
+Confira em **Kubernetes** os dados associados a `workshop-hml`. O teste de homologação deve confirmar
+também os gráficos de infraestrutura. A instalação e o monitor sintético ainda aguardam o ambiente EKS.
+
+## Alertas e investigação em homologação
+
+Crie o monitor ping `workshop-hml-health` com uma localização e intervalo de um minuto,
+apontando para a rota pública `/health` do API Gateway quando estiver disponível. Pause-o fora
+das sessões do laboratório.
+
+Na política de alertas de homologação, configure um workflow com destino de e-mail da equipe e
+as condições seguintes. As consultas ficam no modo de condição NRQL, com a janela definida na
+configuração da condição.
+
+| Condição | Limiar inicial |
+|---|---|
+| Falhas de processamento de OS | Uma ou mais ocorrências na janela de cinco minutos, com agrupamento por ocorrência |
+| HTTP 5xx em ordens de serviço | Acima de 5% durante cinco minutos |
+| Latência p95 | Acima de 1 s durante cinco minutos |
+| Uptime externo | Duas checagens consecutivas com falha |
+
+Falha operacional, com agrupamento por identificador:
+
+```sql
+FROM Log SELECT count(*)
+WHERE service.name = 'workshop-hml' AND event = 'service_order.processing_failed'
+FACET occurrenceId
+```
+
+Configure agregação Event timer, janela de cinco minutos e primeiro ponto acima de zero.
+Configure encerramento por ausência de sinal da mesma ocorrência após cinco minutos. A condição
+deve incluir o identificador de ocorrência no incidente. Durante a validação, confira que retries
+da mesma operação permanecem associados ao incidente e que uma rejeição 4xx esperada fica fora
+dessa condição.
+
+Taxa de falhas HTTP e latência:
+
+```sql
+FROM Metric SELECT percentage(count(http.server.request.duration), WHERE http.response.status_code >= 500)
+WHERE service.name = 'workshop-hml' AND http.route LIKE '/api/service-orders%'
+```
+
+```sql
+FROM Metric SELECT percentile(http.server.request.duration, 95)
+WHERE service.name = 'workshop-hml' AND http.route LIKE '/api/%'
+```
+
+Para o monitor sintético, configure a condição de duas falhas consecutivas e verifique a resolução
+após uma checagem saudável. Registre os nomes e a configuração efetiva das condições no plano após
+o teste em homologação.
+
+Ao receber uma ocorrência, abra o incidente, selecione o ambiente Homologação no dashboard,
+localize o identificador de ocorrência na tabela de falhas e consulte os logs pelo campo
+`correlationId` ou pelo `trace.id` quando presente. Identifique a integração e a operação, confirme
+a recuperação do serviço e acompanhe o encerramento do incidente. Registre horário, identificador,
+causa e recuperação sem dados de clientes. As regras e o e-mail aguardam a validação na conta.
+
+[Configuração de condições NRQL](https://docs.newrelic.com/docs/alerts/create-alert/create-alert-condition/create-nrql-alert-conditions/).

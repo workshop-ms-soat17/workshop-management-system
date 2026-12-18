@@ -27,7 +27,7 @@ public class FinalizeServiceOrderUseCase {
 
     @Transactional
     public ServiceOrderResponse execute(UUID serviceOrderId, FinalizeServiceOrderRequest request) {
-        ServiceOrder serviceOrder = ServiceOrderFinder.getOrThrow(repository, serviceOrderId);
+        ServiceOrder serviceOrder = ServiceOrderFinder.getOrThrowForUpdate(repository, serviceOrderId);
         serviceOrder.finalize(request.vehicleDelivered());
         repository.save(serviceOrder);
         return ServiceOrderMapper.toResponse(serviceOrder);

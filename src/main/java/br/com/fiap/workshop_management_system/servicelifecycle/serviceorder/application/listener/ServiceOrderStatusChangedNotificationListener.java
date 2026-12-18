@@ -1,5 +1,6 @@
 package br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.listener;
 
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.ServiceOrderFailureTelemetry;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderStatusLabel;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.port.CustomerNotificationPort;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.event.ServiceOrderStatusChanged;
@@ -37,6 +38,8 @@ class ServiceOrderStatusChangedNotificationListener {
         try {
             notificationPort.notifyServiceOrderStatusChanged(event.serviceOrderId(), event.customerId(), current);
         } catch (RuntimeException ex) {
+            ServiceOrderFailureTelemetry.recordIntegrationFailure("status_notification", "email",
+                    event.serviceOrderId() + ":" + event.occurredAt());
             log.warn("Failed to notify customer {} about service order {} status change to {}: {}",
                     event.customerId(), event.serviceOrderId(), current, ex.getClass().getSimpleName());
         }

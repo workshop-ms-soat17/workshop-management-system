@@ -1,15 +1,26 @@
 # RFC 005: Observabilidade com New Relic
 
-**Status:** Accepted  
+**Status:** Draft (revisão da decisão de instrumentação)\
 **Date:** 2026-12-09  
 **Author:** Santiago Silvestre (redação assistida)  
-**Approved by:** Santiago Silvestre, 2026-12-11  
+**Aprovação da versão anterior:** Santiago Silvestre, 2026-12-11\
 **Affected areas:** aplicação (logs, agente APM), cluster EKS, dashboards e alertas no New Relic  
 **Related decisions:** ADR-006, RFC-002
 
 ---
 
 > **Natureza:** RFC de discovery; não autoriza implementação. A instrumentação passa pelo gate SDD no passo 6.
+
+## Revisão proposta em 2026-12-15
+
+Adotar a **opção 1B** para instrumentar a aplicação Java com OpenTelemetry e exportar a telemetria
+via OTLP ao New Relic. A proposta aproxima a implementação do conteúdo praticado na disciplina
+de Observabilidade da pós-graduação. O New Relic permanece como destino e a integração Kubernetes
+via `nri-bundle` permanece prevista para CPU e memória.
+
+A especificação técnica deverá definir como propagar o contexto, incluir o identificador do trace nos
+logs JSON e exportar cada sinal sem duplicar a ingestão. A correlação do fluxo de autenticação pelo
+Gateway e pela Lambda segue como critério funcional. A revisão da decisão aguarda aprovação humana.
 
 ## Objetivo
 
@@ -44,7 +55,7 @@ cada sinal até ela.
 
 ## Questão 1: como coletar APM, traces e latência
 
-### Opção 1A: agente Java do New Relic na imagem ✅ recomendada
+### Opção 1A: agente Java do New Relic na imagem (decisão anterior)
 
 O `newrelic.jar` entra na imagem e é ativado com `-javaagent`. Sem mudar código, ele coleta latência por endpoint,
 erros, chamadas ao banco, traces distribuídos e uso da JVM. Também injeta `trace.id` e `span.id` nos logs ("logs in
@@ -53,7 +64,7 @@ context").
 - ✅ Zero código de domínio; é o caminho mais curto para alguém que está começando no tema.
 - ❌ Amarra a instrumentação a um fornecedor (trocar de ferramenta exige trocar o agente).
 
-### Opção 1B: agente OpenTelemetry exportando para o New Relic (OTLP)
+### Opção 1B: agente OpenTelemetry exportando para o New Relic (OTLP), proposta para revisão
 
 OpenTelemetry é um padrão aberto de instrumentação; o New Relic recebe dados nesse formato.
 
@@ -148,7 +159,7 @@ que filtram pelo nome da app.
 | Dados pessoais em log/trace | Regra da Questão 3; revisar atributos capturados pelo agente (parâmetros de requisição desligados) |
 | Ambiente destruído a cada sessão apaga o histórico do cluster | O histórico fica no New Relic (externo); prints dos dashboards para o vídeo |
 
-## Decisões (aprovadas por Santiago Silvestre em 2026-12-11)
+## Histórico das decisões aprovadas por Santiago Silvestre em 2026-12-11
 
 1. **APM, traces e latência: 1A.** Agente Java do New Relic na imagem (`-javaagent`), sem código de domínio, com
    "logs in context" (`trace.id`/`span.id`). OpenTelemetry (1B) fica como alternativa se for preciso trocar de
@@ -163,7 +174,7 @@ que filtram pelo nome da app.
 6. **Uptime e alertas:** monitor sintético *ping* na rota de health pública e alertas NRQL por e-mail (Questão 5),
    com o monitor pausado fora das sessões do lab.
 
-## Consequências
+## Consequências da versão aprovada em 2026-12-11
 
 - O passo 6 abre a spec SDD da observabilidade: agente na imagem, `nri-bundle`, logs `ecs`, eventos novos de
   abertura de OS e mudança de status publicados pelos casos de uso, listener de log, dashboards, monitor e alertas.
@@ -183,6 +194,5 @@ que filtram pelo nome da app.
 
 ---
 
-**Last Updated:** 2026-12-11  
-**Status:** Accepted (aprovada em 2026-12-11; antes Draft. Mapeamento dos status alinhado a
-`ServiceOrderStatusLabel` no registro da aprovação)
+**Last Updated:** 2026-12-15\
+**Status:** Draft, com proposta de adoção da opção 1B.

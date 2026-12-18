@@ -75,7 +75,9 @@ faça login em `POST /api/auth/login` com a conta de bootstrap `admin` / `change
 
 > A conta `admin` é criada por migration em todos os ambientes. Troque a senha fora de um ambiente de demonstração.
 
-Detalhes: [execução local com Docker Compose](docs/setup/local-docker-compose.md).
+Detalhes: [execução local com Docker Compose](docs/setup/local-docker-compose.md). Para ativar a
+telemetria, consulte [observabilidade no New Relic](docs/setup/local-docker-compose.md#observabilidade-no-new-relic)
+e o [dashboard versionado](docs/operations/new-relic/README.md).
 
 ### Opção B: Kubernetes local (kind + Terraform)
 
