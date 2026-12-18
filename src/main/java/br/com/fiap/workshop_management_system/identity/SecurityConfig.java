@@ -56,6 +56,12 @@ public class SecurityConfig {
 
                         .requestMatchers("/api/customers/**").hasAnyAuthority("MANAGER", "ADMIN")
                         .requestMatchers("/api/vehicles/**").hasAnyAuthority("MANAGER", "ADMIN")
+
+                        // Any authenticated role reads the catalog, only management changes it. The GET rule must
+                        // stay before the general one (technical-spec.md — customer-ownership-check).
+                        .requestMatchers(HttpMethod.GET, "/api/catalog-services/**").authenticated()
+                        .requestMatchers("/api/catalog-services/**").hasAnyAuthority("MANAGER", "ADMIN")
+
                         .requestMatchers("/api/technicians/**").hasAnyAuthority("MANAGER", "ADMIN")
                         .requestMatchers("/api/stock-items/**").hasAnyAuthority("MANAGER", "ADMIN")
                         .requestMatchers("/api/stock-reservations/**").hasAnyAuthority("MANAGER", "ADMIN")

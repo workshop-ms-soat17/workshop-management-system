@@ -1353,3 +1353,10 @@ Aqui: [`customer-ownership-check`](../features/identity/customer-ownership-check
 Quando falta informação ou algo dá errado, o sistema nega o acesso em vez de liberar. Analogia: se o balcão não consegue
 confirmar de quem é a OS, ele não a mostra. Aqui: cliente sem vínculo ou papel desconhecido não acessa nada
 ([technical-spec da `customer-ownership-check`](../features/identity/customer-ownership-check/technical-spec.md)).
+
+### Teste vermelho primeiro
+
+Escrever o teste antes da correção e vê-lo falhar pelo motivo esperado. Se ele nunca falhou, não há prova de que detecta
+o problema. Analogia: testar o alarme abrindo a porta antes de confiar nele. Aqui: o teste do catálogo recebeu `201` onde
+esperava `403`, e só então a regra foi criada
+([CP1](../features/identity/customer-ownership-check/implementation-plan.md)).

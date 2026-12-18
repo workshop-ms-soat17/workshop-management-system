@@ -4,6 +4,7 @@ import br.com.fiap.workshop_management_system.identity.auth.application.port.Tok
 import br.com.fiap.workshop_management_system.identity.auth.domain.model.Role;
 import br.com.fiap.workshop_management_system.identity.auth.domain.model.UserAccount;
 import br.com.fiap.workshop_management_system.identity.auth.domain.model.Username;
+import com.jayway.jsonpath.JsonPath;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -21,10 +23,14 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -282,6 +288,109 @@ class SecurityAuthorizationTest {
 
         mockMvc.perform(get("/api/customers").header("Authorization", "Bearer " + token))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // --- catalog services: only MANAGER and ADMIN write (customer-ownership-check) ---
+
+    @Test
+    void catalogServiceWritesRejectOtherRolesAndLeaveTheServiceUnchanged() throws Exception {
+        String name = "Catalog " + UUID.randomUUID();
+        String id = createCatalogService(tokenFor(Role.ADMIN, null), name);
+        List<String> forbiddenTokens = List.of(
+                tokenFor(Role.CUSTOMER, UUID.randomUUID()),
+                cpfFunctionToken("CUSTOMER", Instant.now().plus(Duration.ofMinutes(15))),
+                tokenFor(Role.TECHNICIAN, UUID.randomUUID()));
+
+        for (String token : forbiddenTokens) {
+            for (MockHttpServletRequestBuilder write : catalogServiceWrites(id)) {
+                mockMvc.perform(write.header("Authorization", "Bearer " + token))
+                        .andExpect(status().isForbidden());
+            }
+        }
+
+        mockMvc.perform(get("/api/catalog-services/" + id)
+                        .header("Authorization", "Bearer " + tokenFor(Role.ADMIN, null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(name))
+                .andExpect(jsonPath("$.basePrice.value").value(150.0))
+                .andExpect(jsonPath("$.active").value(true));
+    }
+
+    @Test
+    void catalogServiceRoutesRejectRequestsWithoutAToken() throws Exception {
+        String id = UUID.randomUUID().toString();
+
+        for (MockHttpServletRequestBuilder write : catalogServiceWrites(id)) {
+            mockMvc.perform(write).andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(get("/api/catalog-services")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/catalog-services/" + id)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void catalogServiceWritesAllowManagerAndAdmin() throws Exception {
+        for (Role role : new Role[]{Role.MANAGER, Role.ADMIN}) {
+            String token = tokenFor(role, null);
+            String id = createCatalogService(token, "Catalog " + UUID.randomUUID());
+
+            mockMvc.perform(renameCatalogService(id).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk());
+            mockMvc.perform(changeCatalogServicePrice(id).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk());
+            mockMvc.perform(delete("/api/catalog-services/" + id).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isNoContent());
+        }
+    }
+
+    @Test
+    void catalogServiceReadsStayOpenToEveryAuthenticatedRole() throws Exception {
+        String id = createCatalogService(tokenFor(Role.ADMIN, null), "Catalog " + UUID.randomUUID());
+
+        for (Role role : Role.values()) {
+            boolean linked = role == Role.CUSTOMER || role == Role.TECHNICIAN;
+            String token = tokenFor(role, linked ? UUID.randomUUID() : null);
+
+            mockMvc.perform(get("/api/catalog-services").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk());
+            mockMvc.perform(get("/api/catalog-services/" + id).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    private String createCatalogService(String token, String name) throws Exception {
+        String response = mockMvc.perform(createCatalogServiceRequest(name)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.id");
+    }
+
+    private static List<MockHttpServletRequestBuilder> catalogServiceWrites(String id) {
+        return List.of(
+                createCatalogServiceRequest("Catalog " + UUID.randomUUID()),
+                renameCatalogService(id),
+                changeCatalogServicePrice(id),
+                delete("/api/catalog-services/" + id));
+    }
+
+    private static MockHttpServletRequestBuilder createCatalogServiceRequest(String name) {
+        return post("/api/catalog-services")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name": "%s", "basePrice": {"value": 150.00, "currency": "BRL"}}
+                        """.formatted(name));
+    }
+
+    private static MockHttpServletRequestBuilder renameCatalogService(String id) {
+        return patch("/api/catalog-services/" + id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Renamed " + UUID.randomUUID() + "\"}");
+    }
+
+    private static MockHttpServletRequestBuilder changeCatalogServicePrice(String id) {
+        return patch("/api/catalog-services/" + id + "/base-price")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"basePrice\": {\"value\": 1.00, \"currency\": \"BRL\"}}");
     }
 
     private String cpfFunctionToken(String role, Instant expiresAt) {
