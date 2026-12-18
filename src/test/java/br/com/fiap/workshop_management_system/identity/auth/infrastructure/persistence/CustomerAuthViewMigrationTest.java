@@ -24,6 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Transactional
 class CustomerAuthViewMigrationTest {
 
+    // The in-memory database is shared with other test classes, whose order differs between Windows and Linux. TaxId
+    // rejects repeated digits, so no test that registers a customer can have taken this unique document before.
+    private static final String UNREGISTRABLE_DOCUMENT = "00000000000";
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
@@ -36,16 +40,17 @@ class CustomerAuthViewMigrationTest {
         jdbcTemplate.update(
                 "INSERT INTO customers (id, name, document, contact_email, contact_phone, active) "
                         + "VALUES (?, ?, ?, ?, ?, ?)",
-                bytesOf(id), "Generated Customer", "52998224725", "generated@example.test", "11999990000", false);
+                bytesOf(id), "Generated Customer", UNREGISTRABLE_DOCUMENT,
+                "generated@example.test", "11999990000", false);
 
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT * FROM customer_auth_view WHERE document = ?", "52998224725");
+                "SELECT * FROM customer_auth_view WHERE document = ?", UNREGISTRABLE_DOCUMENT);
 
         assertEquals(1, rows.size());
         Map<String, Object> row = rows.get(0);
         assertEquals(3, row.size());
         assertTrue(Arrays.equals(bytesOf(id), (byte[]) row.get("ID")));
-        assertEquals("52998224725", row.get("DOCUMENT"));
+        assertEquals(UNREGISTRABLE_DOCUMENT, row.get("DOCUMENT"));
         assertEquals(false, row.get("ACTIVE"));
     }
 
