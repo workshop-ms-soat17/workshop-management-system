@@ -106,12 +106,17 @@ jobs:
       - name: Write application secrets
         env:
           APP_SECURITY_JWT_SECRET: ${{ secrets.APP_SECURITY_JWT_SECRET }}
+          APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET: ${{ secrets.APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET }}
           APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET: ${{ secrets.APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET }}
         run: |
+          # Fails here with a clear message instead of a crash loop: the application refuses to start without it.
+          test -n "$APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET" \
+            || { echo "::error::Secret APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET missing in the hml environment"; exit 1; }
           umask 077
           {
             echo "SUPPLIER_API_KEY="
             echo "APP_SECURITY_JWT_SECRET=${APP_SECURITY_JWT_SECRET}"
+            echo "APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET=${APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET}"
             echo "APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET=${APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET}"
             echo "SPRING_MAIL_USERNAME="
             echo "SPRING_MAIL_PASSWORD="

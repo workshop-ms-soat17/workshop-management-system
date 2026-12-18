@@ -80,12 +80,15 @@ class PurchaseOrderFlowIntegrationTest {
 
     private MockMvc mockMvc;
 
+    private String adminToken;
+
     @BeforeEach
     void setUp() {
+        adminToken = TestAuth.adminToken(tokenIssuer);
         mockMvc = MockMvcBuilders.webAppContextSetup(context)
                 .apply(SecurityMockMvcConfigurers.springSecurity())
                 .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .get("/").header("Authorization", "Bearer " + TestAuth.adminToken(tokenIssuer)))
+                        .get("/").header("Authorization", "Bearer " + adminToken))
                 .build();
         supplierGateway.reset();
         restockEventProbe.clear();
@@ -204,7 +207,9 @@ class PurchaseOrderFlowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"))
                 .andExpect(jsonPath("$.closedAt", notNullValue()))
-                .andExpect(jsonPath("$.closedByUserAccountId", notNullValue()))
+                // The principal must still be the UserAccount ID taken from the token (customer-cpf-authentication).
+                .andExpect(jsonPath("$.closedByUserAccountId")
+                        .value(tokenIssuer.parse(adminToken).subjectId().toString()))
                 .andReturn();
         String closedAt = JsonPath.read(close.getResponse().getContentAsString(), "$.closedAt");
         String closedBy = JsonPath.read(close.getResponse().getContentAsString(), "$.closedByUserAccountId");

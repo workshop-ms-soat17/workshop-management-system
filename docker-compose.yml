@@ -67,6 +67,7 @@ services:
       SUPPLIER_READ_TIMEOUT: ${SUPPLIER_READ_TIMEOUT:-5s}
       SUPPLIER_API_KEY: ${SUPPLIER_API_KEY:-}
       APP_SECURITY_JWT_SECRET: ${APP_SECURITY_JWT_SECRET:-change-me-to-a-random-secret-with-at-least-32-bytes}
+      APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET: ${APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET:-change-me-to-another-random-secret-with-at-least-32-bytes}
       APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET: ${APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET:-local-development-only-estimate-gateway-secret-please-rotate}
       APP_NOTIFICATION_EMAIL_CHANNEL: ${APP_NOTIFICATION_EMAIL_CHANNEL:-smtp}
       APP_NOTIFICATION_EMAIL_FROM: ${APP_NOTIFICATION_EMAIL_FROM:-no-reply@workshop.local}
