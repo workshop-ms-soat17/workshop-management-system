@@ -1,5 +1,6 @@
 package br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.usecase;
 
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.AccessScope;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderStatusResponse;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.DiagnosisItem;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.Money;
@@ -33,7 +34,7 @@ class GetServiceOrderStatusUseCaseTest {
                 UUID.randomUUID(), UUID.randomUUID(), vehicleSnapshot, "Initial assessment");
         serviceOrders.save(serviceOrder);
 
-        ServiceOrderStatusResponse response = useCase.execute(serviceOrder.id());
+        ServiceOrderStatusResponse response = useCase.execute(serviceOrder.id(), AccessScope.unrestricted());
 
         assertEquals(serviceOrder.id(), response.id());
         assertEquals(ServiceOrderStatus.RECEIVED, response.status());
@@ -51,7 +52,7 @@ class GetServiceOrderStatusUseCaseTest {
         serviceOrder.performDiagnosis(List.of(item), UUID.randomUUID(), java.time.Instant.EPOCH);
         serviceOrders.save(serviceOrder);
 
-        ServiceOrderStatusResponse response = useCase.execute(serviceOrder.id());
+        ServiceOrderStatusResponse response = useCase.execute(serviceOrder.id(), AccessScope.unrestricted());
 
         assertEquals(serviceOrder.id(), response.id());
         assertEquals(ServiceOrderStatus.IN_DIAGNOSIS, response.status());
@@ -62,7 +63,23 @@ class GetServiceOrderStatusUseCaseTest {
         InMemoryServiceOrderRepository serviceOrders = new InMemoryServiceOrderRepository();
         GetServiceOrderStatusUseCase useCase = new GetServiceOrderStatusUseCase(serviceOrders);
 
-        assertThrows(NoSuchElementException.class, () -> useCase.execute(UUID.randomUUID()));
+        assertThrows(NoSuchElementException.class, () -> useCase.execute(UUID.randomUUID(),
+                AccessScope.unrestricted()));
+    }
+
+    @Test
+    void ownerGetsTheStatusAndAnotherCustomerFailsLikeAMissingServiceOrder() {
+        InMemoryServiceOrderRepository serviceOrders = new InMemoryServiceOrderRepository();
+        GetServiceOrderStatusUseCase useCase = new GetServiceOrderStatusUseCase(serviceOrders);
+        ServiceOrder serviceOrder = ServiceOrder.create(
+                UUID.randomUUID(), UUID.randomUUID(), vehicleSnapshot, "Initial assessment");
+        serviceOrders.save(serviceOrder);
+
+        assertEquals(serviceOrder.id(),
+                useCase.execute(serviceOrder.id(), AccessScope.ownedBy(serviceOrder.customerId())).id());
+        NoSuchElementException refusal = assertThrows(NoSuchElementException.class,
+                () -> useCase.execute(serviceOrder.id(), AccessScope.ownedBy(UUID.randomUUID())));
+        assertEquals("ServiceOrder not found: " + serviceOrder.id(), refusal.getMessage());
     }
 
     private static final class InMemoryServiceOrderRepository implements ServiceOrderRepository {

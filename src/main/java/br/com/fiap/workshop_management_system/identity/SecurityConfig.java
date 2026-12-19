@@ -68,8 +68,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/purchase-demands/**").hasAnyAuthority("MANAGER", "ADMIN")
                         .requestMatchers("/api/purchase-orders/**").hasAnyAuthority("MANAGER", "ADMIN")
 
-                        // Customer tracking: any authenticated role, no resource-ownership check (out of
-                        // scope, see functional-spec.md). Declared before the general service-orders rule.
+                        // Customer tracking: any authenticated role; which orders a CUSTOMER may see is decided by
+                        // the use case (customer-ownership-check). Declared before the general service-orders rule.
                         .requestMatchers(HttpMethod.GET, "/api/service-orders/*/status").authenticated()
 
                         // Estimate generation lives under /service-orders/{id}/estimates; declared before

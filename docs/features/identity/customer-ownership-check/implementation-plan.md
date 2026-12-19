@@ -53,17 +53,17 @@ Commit sugerido: `feat(servicelifecycle): add access scope derived from the auth
 
 ### CP3 — Posse nas três operações
 
-- [ ] Testes de caso de uso: dono acessa; não dono recebe a mesma exceção de ID inexistente. Na decisão: Estimate
+- [x] Testes de caso de uso: dono acessa; não dono recebe a mesma exceção de ID inexistente. Na decisão: Estimate
       encerrado, linha que não pertence a ele, nada salvo, nenhuma reserva e nenhum evento.
-- [ ] Teste HTTP `CustomerOwnershipTest`, com a cadeia de segurança real: dono e não dono nas três operações, com os
+- [x] Teste HTTP `CustomerOwnershipTest`, com a cadeia de segurança real: dono e não dono nas três operações, com os
       dois tipos de token; corpo igual ao de ID inexistente; linha ainda `PENDING` após a recusa; `MANAGER`, `ADMIN` e
       `TECHNICIAN` sem regressão.
-- [ ] Confirmar a falha antes da correção (não dono recebe `200`).
-- [ ] `AccessScope` obrigatório em `GetServiceOrderStatusUseCase`, `GetEstimateUseCase` e `DecideEstimateLinesUseCase`,
+- [x] Confirmar a falha antes da correção (não dono recebe `200`).
+- [x] `AccessScope` obrigatório em `GetServiceOrderStatusUseCase`, `GetEstimateUseCase` e `DecideEstimateLinesUseCase`,
       sem manter a assinatura antiga. `ApplyExternalStatusUpdateUseCase` passa `unrestricted()`.
-- [ ] Controllers recebem `Authentication`, oculto no OpenAPI; respostas `404` documentadas.
-- [ ] Os dois testes de `EstimateControllerGatewayAuthenticationTest` com cliente aleatório passam a usar o dono.
-- [ ] Corrigir o comentário da rota de status no `SecurityConfig`.
+- [x] Controllers recebem `Authentication`, oculto no OpenAPI; respostas `404` documentadas.
+- [x] Os dois testes de `EstimateControllerGatewayAuthenticationTest` com cliente aleatório passam a usar o dono.
+- [x] Corrigir o comentário da rota de status no `SecurityConfig`.
 
 Verificação: `./mvnw verify`
 
@@ -136,6 +136,14 @@ Preenchidas ao fim de cada checkpoint, com comandos e saídas resumidas.
 - Teste e código foram escritos juntos, sem execução vermelha. Em troca, dois defeitos foram plantados e desfeitos:
   cliente sem vínculo liberado (2 testes falharam) e papel desconhecido liberado (1 teste falhou).
 - `./mvnw verify`: 981 testes, 0 falhas; 95,38% de linhas, com as duas classes novas em 100% (linhas e desvios).
+
+### CP3 (2026-12-18)
+
+- **Antes da correção:** `CustomerOwnershipTest` com 4 de 6 testes vermelhos. Outro cliente recebia `200` ao ver o
+  status, ver o Estimate e **decidi-lo**. Com uma linha errada, o `404` dizia `ServiceExecution ... is not part of
+  estimate ...`, o que confirmava a existência do Estimate alheio.
+- **Assinatura obrigatória (D2):** as chamadas antigas, sem `AccessScope`, deixaram de compilar.
+- **Depois:** `./mvnw verify` com 994 testes, 0 falhas; cobertura de linhas de 95,38%.
 
 ## Rollback ou recuperação
 

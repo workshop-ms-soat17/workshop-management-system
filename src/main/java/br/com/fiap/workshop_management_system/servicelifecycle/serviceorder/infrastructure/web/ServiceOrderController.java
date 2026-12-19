@@ -41,6 +41,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -76,6 +77,7 @@ public class ServiceOrderController {
     private final AttachStockRequirementUseCase attachStockRequirementUseCase;
     private final RetryStockReservationUseCase retryStockReservationUseCase;
     private final GetAverageServiceExecutionTimeUseCase getAverageServiceExecutionTimeUseCase;
+    private final AccessScopeResolver accessScopeResolver;
 
     public ServiceOrderController(
             CreateServiceOrderUseCase createServiceOrderUseCase,
@@ -92,7 +94,8 @@ public class ServiceOrderController {
             FinalizeServiceOrderUseCase finalizeServiceOrderUseCase,
             AttachStockRequirementUseCase attachStockRequirementUseCase,
             RetryStockReservationUseCase retryStockReservationUseCase,
-            GetAverageServiceExecutionTimeUseCase getAverageServiceExecutionTimeUseCase) {
+            GetAverageServiceExecutionTimeUseCase getAverageServiceExecutionTimeUseCase,
+            AccessScopeResolver accessScopeResolver) {
         this.createServiceOrderUseCase = createServiceOrderUseCase;
         this.getServiceOrderUseCase = getServiceOrderUseCase;
         this.getServiceOrderStatusUseCase = getServiceOrderStatusUseCase;
@@ -108,6 +111,7 @@ public class ServiceOrderController {
         this.attachStockRequirementUseCase = attachStockRequirementUseCase;
         this.retryStockReservationUseCase = retryStockReservationUseCase;
         this.getAverageServiceExecutionTimeUseCase = getAverageServiceExecutionTimeUseCase;
+        this.accessScopeResolver = accessScopeResolver;
     }
 
     @PostMapping
@@ -178,10 +182,13 @@ public class ServiceOrderController {
     @Operation(summary = "Get the current service order status")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Service order status found"),
-            @ApiResponse(responseCode = "404", description = "Service order not found")
+            @ApiResponse(responseCode = "404",
+                    description = "Service order not found or not owned by the calling customer")
     })
-    public ResponseEntity<ServiceOrderStatusResponse> getStatus(@PathVariable UUID id) {
-        return ResponseEntity.ok(getServiceOrderStatusUseCase.execute(id));
+    public ResponseEntity<ServiceOrderStatusResponse> getStatus(
+            @PathVariable UUID id, @Parameter(hidden = true) Authentication authentication) {
+        return ResponseEntity.ok(
+                getServiceOrderStatusUseCase.execute(id, accessScopeResolver.resolve(authentication)));
     }
 
     @PostMapping("/{id}/diagnosis")

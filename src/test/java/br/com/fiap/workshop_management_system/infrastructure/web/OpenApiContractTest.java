@@ -8,6 +8,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -337,6 +338,21 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.components.schemas.UpdateVehicleRequest.required", hasItem("year")))
                 .andExpect(jsonPath("$.components.schemas.UpdateVehicleRequest.required", hasItem("color")))
                 .andExpect(jsonPath("$.components.schemas.UpdateVehicleRequest.required", not(hasItem("chassis"))));
+    }
+
+    @Test
+    void customerRoutesDocumentOwnershipAndHideTheAuthenticationParameter() throws Exception {
+        for (String operation : new String[]{
+                "$.paths['/api/service-orders/{id}/status'].get",
+                "$.paths['/api/estimates/{estimateId}'].get",
+                "$.paths['/api/estimates/{estimateId}/decisions'].post"}) {
+            mockMvc.perform(get("/v3/api-docs"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath(operation + ".responses['200']").exists())
+                    .andExpect(jsonPath(operation + ".responses['404'].description",
+                            containsString("not owned by the calling customer")))
+                    .andExpect(jsonPath(operation + ".parameters[*].name", not(hasItem("authentication"))));
+        }
     }
 
     @Test
