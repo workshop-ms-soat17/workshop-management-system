@@ -28,7 +28,7 @@ Confirma, antes do ensaio, o que nunca foi criado no lab.
 - [x] NLB interno com security group próprio, target group e listener.
 - [x] HTTP API com log de acesso no CloudWatch, e uma chamada encontrada no log pelo identificador da resposta.
 - [x] Limite próprio por rota aceito pelo stage.
-- [ ] Limpeza conferida.
+- [x] Limpeza conferida.
 
 Se o lab negar o NLB ou o log, parar e devolver a technical-spec para `Draft`.
 
@@ -46,8 +46,9 @@ Commit sugerido: `feat(identity): set the bootstrap admin password from configur
 
 ### CP3 — App: manifestos da AWS
 
-- [ ] Service `NodePort` em `30080`; remoção do `allowed-cidr.yaml` (exemplo, `.gitignore` e referências).
-- [ ] Senha obrigatória no overlay `aws` e chave nova no `secrets.env.example`.
+- [x] Service `NodePort` em `30080`; remoção do `allowed-cidr.yaml` (exemplo, `.gitignore` e referências).
+- [x] Senha obrigatória no overlay `aws` e chave nova no `secrets.env.example`.
+- [x] `newTag` sem imagem válida (acrescentado na execução): a tag versionada era da fase 2, sem a troca de senha.
 
 Verificação: `kubectl kustomize k8s/overlays/aws` mostra `NodePort`, a senha obrigatória e nenhum `LoadBalancer`.
 
@@ -130,7 +131,7 @@ A preencher no CP6 e confirmar no CP8.
   ajustadas para registrar só as rotas publicadas e reaprovadas pelo Santiago em 2026-12-19.
 - A chamada de teste recebeu `400`, com causa não investigada; o destino era um site público, fora do desenho. O caminho
   até a app só é provado no CP8.
-- Limpeza: todos os comandos de exclusão terminaram sem erro; falta a conferência final.
+- Limpeza: todos os comandos de exclusão terminaram sem erro, e as cinco consultas finais vieram vazias.
 
 ### CP2 (2026-12-19)
 
@@ -140,6 +141,13 @@ A preencher no CP6 e confirmar no CP8.
 - Cobertura de linhas das classes alteradas (`UserAccount`, caso de uso e inicializador): 100%.
 - O teste de integração usa um banco H2 próprio, porque o padrão é compartilhado entre os testes e outros dependem da
   senha da migration.
+
+### CP3 (2026-12-19)
+
+- `kubectl kustomize k8s/overlays/aws`: Service `NodePort` 30080, nenhum `LoadBalancer`,
+  `APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD_REQUIRED: "true"`, perfil `default` e seeds desligados.
+- `kubectl kustomize k8s/overlays/local`: saída idêntica à anterior.
+- Pendência para o CP5: o `cd-aws.yml` ainda grava o `allowed-cidr.yaml` e lê o endereço do load balancer.
 
 ## Rollback ou recuperação
 
