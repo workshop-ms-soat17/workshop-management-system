@@ -36,7 +36,8 @@
     { "key": "metricFrom", "value": "" },
     { "key": "metricTo", "value": "" },
     { "key": "authToken", "value": "" },
-    { "key": "authBaseUrl", "value": "" },
+    { "key": "adminPassword", "value": "changeme123" },
+    { "key": "authBaseUrl", "value": "{{baseUrl}}" },
     { "key": "cpf", "value": "{{customerTaxId}}" },
     { "key": "customerToken", "value": "" },
     { "key": "ownerCustomerUsername", "value": "" },
@@ -146,7 +147,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"changeme123\"\n}"
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"{{adminPassword}}\"\n}"
             },
             "url": "{{baseUrl}}/api/auth/login"
           }
@@ -158,7 +159,8 @@
               "listen": "prerequest",
               "script": {
                 "exec": [
-                  "pm.collectionVariables.set('newManagerUsername', 'manager.new.' + Date.now());"
+                  "pm.collectionVariables.set('newManagerUsername', 'manager.new.' + Date.now());",
+                  "pm.variables.set('newManagerPassword', pm.variables.replaceIn('{{$guid}}'));"
                 ]
               }
             },
@@ -187,10 +189,10 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"{{newManagerUsername}}\",\n  \"password\": \"changeme123\",\n  \"role\": \"MANAGER\"\n}"
+              "raw": "{\n  \"username\": \"{{newManagerUsername}}\",\n  \"password\": \"{{newManagerPassword}}\",\n  \"role\": \"MANAGER\"\n}"
             },
             "url": "{{baseUrl}}/api/auth/users",
-            "description": "The pre-request script generates a fresh username on every run (Date.now() suffix) so the request can be repeated (e.g. via Newman) against the same database without a 409 USERNAME_ALREADY_EXISTS conflict."
+            "description": "The pre-request script generates a fresh username and a random password on every run (Date.now() suffix) so the request can be repeated (e.g. via Newman) against the same database without a 409 USERNAME_ALREADY_EXISTS conflict."
           }
         }
       ]
@@ -2581,8 +2583,124 @@
       "description": "Estas requisições arquivam/desativam recursos usados pelas demais pastas ou só se aplicam a um estado condicional. Rodar a collection inteira via Collection Runner/Newman do início ao fim NÃO deve incluir esta pasta; execute cada item aqui manualmente e isoladamente, quando necessário.",
       "item": [
         {
+          "name": "API Gateway (AWS only)",
+          "description": "O que o API Gateway acrescenta na AWS: rota de saúde, caminhos não publicados, identificador da requisição e senha do admin própria do ambiente. No Docker Compose e no kind não há Gateway, e os testes falham de propósito. Resultados esperados em docs/api/manual-testing.md.",
+          "item": [
+            {
+              "name": "Health through the API Gateway",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Only the aggregated status is exposed', function () {",
+                      "    pm.expect(pm.response.json()).to.eql({ status: 'UP' });",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/health",
+                "description": "Rota do monitor de disponibilidade: o Gateway a encaminha para a readiness da aplicação, que inclui o banco."
+              }
+            },
+            {
+              "name": "Unpublished path (expect 404)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/v3/api-docs",
+                "description": "O Gateway só encaminha /auth/customer, /api/** e /health. O contrato OpenAPI continua acessível só localmente ou por port-forward."
+              }
+            },
+            {
+              "name": "Sign in with the published admin password (expect 401)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"changeme123\"\n}"
+                },
+                "url": "{{baseUrl}}/api/auth/login",
+                "description": "A senha que a migration publica no repositório não pode funcionar na AWS."
+              }
+            },
+            {
+              "name": "Forged request ID is not echoed (expect 401)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('The API Gateway returns its own request ID', function () {",
+                      "    const requestId = pm.response.headers.get('apigw-requestid');",
+                      "    pm.expect(requestId).to.be.a('string').and.not.empty;",
+                      "    pm.expect(requestId).to.not.eql('forged-by-the-caller');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Request-Id",
+                    "value": "forged-by-the-caller"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/service-orders",
+                "description": "O valor de apigw-requestid localiza a chamada no log de acesso (/aws/apigateway/workshop-hml)."
+              }
+            }
+          ]
+        },
+        {
           "name": "Customer sign-in by CPF (AWS only)",
-          "description": "Login do cliente por CPF: HTTP API Gateway + Lambda (repositório workshop-auth-lambda), sem conta de usuário. Só existe na AWS: preencha authBaseUrl com a URL do HTTP API, sem barra no final. Ordem, pré-requisitos e resultados esperados em docs/api/manual-testing.md.",
+          "description": "Login do cliente por CPF: HTTP API Gateway + Lambda (repositório workshop-auth-lambda), sem conta de usuário. Só existe na AWS: o endereço é o mesmo da aplicação, porque authBaseUrl acompanha baseUrl. Ordem, pré-requisitos e resultados esperados em docs/api/manual-testing.md.",
           "item": [
             {
               "name": "Sign in customer by CPF",

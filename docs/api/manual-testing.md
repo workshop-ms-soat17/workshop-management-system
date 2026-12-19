@@ -30,9 +30,10 @@ restante do roteiro. `baseUrl` deve conter apenas a origem, sem `/api`: para a e
 
 | Variável | Como preencher |
 | --- | --- |
-| `baseUrl` | `http://localhost:8080` no Docker Compose e no kind; na AWS, o hostname do load balancer (ver [Outros ambientes](#outros-ambientes-kind-e-aws)). |
+| `baseUrl` | `http://localhost:8080` no Docker Compose e no kind; na AWS, o endereço do API Gateway (ver [Outros ambientes](#outros-ambientes-kind-e-aws)). |
 | `authToken` | Preenchida automaticamente pelo passo 0 (`Login (bootstrap admin)`); as demais requisições a usam via `Authorization: Bearer {{authToken}}`. |
-| `authBaseUrl` | Só na AWS: URL do HTTP API, sem caminho e sem barra no final. Usada pelo [login do cliente por CPF](#login-do-cliente-por-cpf-somente-aws). |
+| `adminPassword` | Senha do `admin` no passo 0. O padrão, `changeme123`, vale no Docker Compose e no kind; na AWS a senha é outra (ver [Outros ambientes](#outros-ambientes-kind-e-aws)). |
+| `authBaseUrl` | Acompanha `baseUrl`, porque na AWS o endereço é o mesmo. Usada pelo [login do cliente por CPF](#login-do-cliente-por-cpf-somente-aws). |
 | `cpf` | CPF enviado no login do cliente. O padrão, `{{customerTaxId}}`, acompanha o CPF gerado por `Create customer`. |
 | `customerToken` | Preenchida por `Sign in customer by CPF`; usada só pelas requests da mesma pasta, sem substituir `authToken`. |
 | `ownerCustomerUsername`, `otherCustomerUsername`, `otherCustomerId` e `customerAccountPassword` | Geradas a cada execução pela pasta [`Customer ownership`](#posse-do-cliente). |
@@ -57,25 +58,36 @@ retornados em respostas `201 Created` são os que devem ser usados no restante d
 
 ### Outros ambientes (kind e AWS)
 
-A mesma coleção e a mesma sequência valem nos três ambientes; mudam só o endereço e, na AWS, o segredo HMAC.
+A mesma coleção e a mesma sequência valem nos três ambientes; mudam só o endereço e, na AWS, a
+senha do `admin` e o segredo HMAC.
 
 | Ambiente | Como subir | `baseUrl` | Segredo HMAC (`estimateGatewaySecret`) | Mailpit |
 | --- | --- | --- | --- | --- |
 | Docker Compose | Comandos acima | `http://localhost:8080` | Valor padrão da coleção | `http://localhost:8025` |
 | kind (local) | [Ambiente Kubernetes local](../setup/local-kubernetes.md) | `http://localhost:8080` (NodePort mapeado) | Valor padrão da coleção (o `secrets.env.example` do overlay local usa o mesmo) | `http://localhost:8025` |
-| AWS (EKS) | [Ambiente AWS Academy](../setup/aws-academy.md) | `http://<hostname do load balancer>` (porta 80, sem barra no final) | O valor de `APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET` da AWS | Túnel: `kubectl port-forward -n workshop service/mailpit 8025:8025` |
+| AWS (EKS) | [Ambiente AWS Academy](../setup/aws-academy.md) | `https://<id>.execute-api.us-east-1.amazonaws.com` (API Gateway, sem barra no final) | O valor de `APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET` da AWS | Túnel: `kubectl port-forward -n workshop service/mailpit 8025:8025` |
 
 Na AWS:
 
 - Não edite a variável `baseUrl` da coleção. Crie um **environment** `AWS` no Postman com `baseUrl` e selecione-o no
   canto superior direito: o valor do environment tem precedência sobre o da coleção, e a coleção continua apontando
-  para `localhost` nos outros ambientes. O hostname muda a cada novo load balancer (a cada deploy do zero).
+  para `localhost` nos outros ambientes. O endereço muda a cada ambiente criado do zero. No CloudShell:
+
+  ```bash
+  aws apigatewayv2 get-apis --query "Items[?Name=='workshop-hml'].ApiEndpoint | [0]" --output text
+  ```
+
+- No mesmo environment, crie `adminPassword` do tipo **secret**, com o valor de
+  `APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD` só no **Current value**. A senha publicada no repositório responde `401`.
 - O script de assinatura lê o segredo da variável **da coleção** `estimateGatewaySecret`. Cole o valor da AWS no
   **Current value** dessa variável (nunca no *Initial value*, que é exportado com a coleção) e clique em **Reset** ao
   terminar.
 - O banco nasce vazio e sem seeds: execute o roteiro desde o passo 0, sem pular os cadastros. Só a conta `admin` de
   bootstrap existe.
-- A API só responde a partir do IP liberado no load balancer; de outro IP, as requisições terminam em *timeout*.
+- A API responde a partir de qualquer IP, só por HTTPS e só em `/api/**`, `/auth/customer` e `/health`. As requisições
+  da pasta `Health`, em `/actuator/**`, respondem `404`: use `Isolated / API Gateway (AWS only)`.
+- Acima do limite da rota, o Gateway responde `429`. Esse corpo, como o `404` de caminho não publicado e os `5xx` do
+  Gateway, não segue o formato `ErrorResponse` da aplicação.
 - Os IDs padrão das variáveis da coleção (`11111111-...`, `22222222-...`) são só marcadores, em qualquer ambiente:
   uma requisição enviada antes da criação correspondente responde `404`. Siga a ordem do roteiro, que grava os IDs
   reais.
@@ -88,7 +100,7 @@ Na AWS:
    POST {{baseUrl}}/api/auth/login
    ```
 
-   com `{"username":"admin","password":"changeme123"}` — a conta `admin`/`ADMIN` é dado de referência
+   com `{"username":"admin","password":"{{adminPassword}}"}` — a conta `admin`/`ADMIN` é dado de referência
    obrigatório, criado por migração Flyway (`V20260824120001__seed_bootstrap_admin_account.sql`), disponível em
    qualquer ambiente, não só `dev`. Espere `200 OK`; o script grava o `token` retornado em `authToken`, usado pelo
    restante da coleção. Se quiser testar outros papéis (`CUSTOMER`, `TECHNICIAN`, `MANAGER`), use `Create user
@@ -486,13 +498,8 @@ Pré-requisitos:
 
 - Ambiente AWS no ar, na ordem `workshop-infra-k8s` → `workshop-infra-db` → `CD AWS` → `workshop-auth-lambda`
   ([Ambiente AWS Academy](../setup/aws-academy.md)).
-- Environment `AWS` do Postman com `baseUrl` (aplicação) e `authBaseUrl` (HTTP API). O resumo do `apply` do
-  `workshop-auth-lambda` mostra a URL da rota: copie só a origem, sem `/auth/customer`. Outra forma, no CloudShell:
-
-  ```bash
-  aws apigatewayv2 get-apis --query "Items[?Name=='workshop-hml'].ApiEndpoint | [0]" --output text
-  ```
-
+- Environment `AWS` do Postman com `baseUrl` e `adminPassword`, como em
+  [Outros ambientes](#outros-ambientes-kind-e-aws). O login do cliente e a aplicação usam o mesmo endereço.
 - Passos 0 a 9 da [sequência executável](#sequência-executável), para existirem cliente, OS e orçamento. `cpf` já aponta
   para o CPF gerado por `Create customer`. Nunca use o CPF de uma pessoa real.
 
@@ -516,8 +523,40 @@ Se o resultado for diferente:
 | --- | --- |
 | `503 AUTHENTICATION_UNAVAILABLE` | Banco ou SSM indisponível, ou o `CD AWS` ainda não criou a view e o usuário somente-leitura. |
 | `429` | Limite da rota (5 requisições por segundo, rajada de 10, somando todos os clientes): espere e repita. |
-| `404` com `{"message":"Not Found"}` | `authBaseUrl` com caminho ou barra no final, ou a Lambda não foi aplicada. |
+| `404` com `{"message":"Not Found"}` | `baseUrl` com caminho ou barra no final, ou a Lambda não foi aplicada. |
 | `200` na request 1 e `401` nas requests 4 a 6 | Token vencido, ou segredos diferentes nos environments `hml` da aplicação e da Lambda. |
+
+## API Gateway (somente AWS)
+
+Prova o que o Gateway acrescenta à aplicação (`docs/features/platform/api-gateway-application-routing/`). Fora da AWS
+não há Gateway, e os testes desta pasta falham de propósito.
+
+**Pré-requisitos:** `CD AWS` verde e environment `AWS` selecionado. Em `Isolated / API Gateway (AWS only)`:
+
+| # | Request | Resultado esperado |
+| --- | --- | --- |
+| 1 | `Health through the API Gateway` | `200` com `{"status":"UP"}` e nenhum outro campo |
+| 2 | `Unpublished path (expect 404)` | `404`, corpo do Gateway |
+| 3 | `Sign in with the published admin password (expect 401)` | `401`: `changeme123` não vale na AWS |
+| 4 | `Forged request ID is not echoed (expect 401)` | `401` e cabeçalho `apigw-requestid` gerado pelo Gateway |
+
+Para achar uma chamada no log, copie o `apigw-requestid` da resposta e, no CloudShell:
+
+```bash
+aws logs filter-log-events --log-group-name /aws/apigateway/workshop-hml \
+  --filter-pattern '"<apigw-requestid>"' --query 'events[].message' --output text
+```
+
+A linha traz rota, código e duração, sem IP, parâmetros da URL nem token. O registro pode demorar a aparecer. Chamadas a
+caminhos não publicados (request 2) não são registradas.
+
+Se o resultado for diferente:
+
+| Sintoma | Causa provável |
+| --- | --- |
+| `5xx` em `/health` e `/api/**` | Aplicação ainda não implantada, sem pod pronto ou sem banco: ver o `CD AWS` |
+| `200` na request 3 | A senha publicada está ativa: destrua o ambiente e investigue antes de continuar |
+| `401` no passo 0 do roteiro | `adminPassword` vazia ou diferente do secret do environment `hml` |
 
 ## Fluxo executável de Purchase Order
 

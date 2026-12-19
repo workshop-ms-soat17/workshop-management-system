@@ -19,8 +19,8 @@ serviço. A fase 2 leva a mesma aplicação a uma plataforma orquestrada:
 - **Infraestrutura como código:** cluster, componente de métricas e banco MySQL criados e destruídos por Terraform,
   no kind (local) e na AWS (VPC, EKS e RDS);
 - **CI/CD:** PRs para `dev` e `main` passam pelo quality gate; pushes na `dev`, incluindo merges de PRs, executam
-  build, testes, publicação da imagem no GHCR e deploy num cluster kind efêmero com smoke test; sob demanda, deploy
-  do banco e da aplicação no EKS com smoke test pelo load balancer.
+  build, testes, publicação da imagem no GHCR e deploy num cluster kind efêmero com smoke test; o merge na `main`
+  implanta a aplicação no EKS, com smoke test pelo API Gateway.
 
 ## Visão geral
 
@@ -40,13 +40,14 @@ flowchart LR
     ghcr -->|"pull :sha"| kind
     tf -.->|"cria rede, cluster e banco"| aws
     tf -.->|"cria cluster e banco"| local
-    client -->|"HTTP via load balancer"| eks
+    client -->|"HTTPS via API Gateway"| eks
     client -->|"HTTP"| kind
 ```
 
 A mesma imagem, com tag pelo SHA do commit, roda no kind (local e na pipeline) e no EKS; muda só a configuração. No
 PC, a imagem é construída localmente e carregada no kind. Módulos, containers e a infraestrutura provisionada na AWS
-(VPC, subnets, NAT, load balancer, EKS e RDS) em detalhe: [visão geral da arquitetura](docs/architecture/overview.md).
+(VPC, subnets, NAT, API Gateway, NLB interno, EKS e RDS) em detalhe: [visão geral da
+arquitetura](docs/architecture/overview.md).
 
 ## Início rápido
 
@@ -125,7 +126,7 @@ consulte o [teste de carga e HPA](docs/operations/load-testing-hpa.md).
 | Containers | Docker (build multi-stage, usuário não-root), Docker Compose |
 | Kubernetes | kind (local), Amazon EKS (AWS), Kustomize, HPA, metrics-server |
 | Infraestrutura | Terraform (providers kind, Helm, Kubernetes e AWS), state remoto em S3 na AWS |
-| Nuvem | AWS Academy: VPC, NAT Gateway, Load Balancer, EKS, RDS MySQL |
+| Nuvem | AWS Academy: API Gateway, Lambda, VPC, NAT Gateway, NLB interno, EKS, RDS MySQL |
 | CI/CD | GitHub Actions, GitHub Container Registry (GHCR) |
 
 ## Estrutura do repositório

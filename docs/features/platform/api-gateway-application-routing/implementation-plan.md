@@ -78,9 +78,9 @@ Commit sugerido: `feat(platform): deploy to aws automatically from main through 
 
 ### CP6 — Documentação e revisão de segurança
 
-- [ ] Collection Postman e `docs/api/manual-testing.md`.
-- [ ] `aws-academy.md`, `ci-cd.md`, `TD-003`, teste de carga de dentro do cluster e textos do `workshop-infra-db`.
-- [ ] Tabela de segurança abaixo preenchida.
+- [x] Collection Postman e `docs/api/manual-testing.md`.
+- [x] `aws-academy.md`, `ci-cd.md`, `TD-003`, teste de carga de dentro do cluster e textos do `workshop-infra-db`.
+- [x] Tabela de segurança abaixo preenchida.
 
 Verificação: collection executada contra a app local; `./mvnw verify`.
 
@@ -102,24 +102,33 @@ Commit sugerido: `docs(platform): document the api gateway entry point`
 ### CP9 — Encerramento
 
 - [ ] Evidências, revisão dos logs públicos e item do NLB marcado na ADR-009.
+- [ ] Decisão do Santiago sobre os riscos do Grupo 5 da TD-003.
 - [ ] Aceite do Santiago e status `Implemented`.
 
 Commit sugerido: `docs(platform): record api gateway rehearsal evidence`
 
 ## Revisão de segurança
 
-A preencher no CP6 e confirmar no CP8.
+Preenchida no CP6 (2026-12-19) com base em código, testes e configuração. Os itens que dependem da AWS são confirmados
+no CP8.
 
 | Item | Resultado |
 |---|---|
-| Validação de entrada e mass assignment | Pendente |
-| Autenticação e autorização | Pendente |
-| Exposição de dados de clientes e operação | Pendente |
-| Segredos e logs | Pendente |
-| SQL, persistência e migrations | Pendente |
-| Respostas de erro | Pendente |
-| Dependências novas | Pendente |
-| Casos de abuso dos endpoints | Pendente |
+| Validação de entrada e mass assignment | Nenhum contrato da aplicação mudou. A senha do `admin` vem só de configuração, com formato validado na pipeline e na subida; nenhum endpoint a recebe |
+| Autenticação e autorização | O Gateway não autentica: JWT, papéis e HMAC continuam na aplicação. A senha publicada é trocada antes da readiness, e a aplicação não sobe na AWS sem a senha própria |
+| Exposição de dados de clientes e operação | Só `/auth/customer`, `/api/**` e `/health` são publicados. NLB interno e security groups encadeados. `/health` mostra só o status agregado |
+| Segredos e logs | Senha só no secret do environment `hml` e no Secret do Kubernetes. O log de acesso não grava IP, parâmetros da URL, cabeçalhos nem corpo. No teste de carga, a senha aparece na definição do pod até ele terminar |
+| SQL, persistência e migrations | Sem migration nem seed. A troca altera um único registro pelo repositório JPA e não repete quando a senha já é a atual |
+| Respostas de erro | `404`, `429` e `5xx` do Gateway têm corpo próprio, sem detalhe interno. Os erros da aplicação não mudaram |
+| Dependências novas | Nenhuma na aplicação |
+| Casos de abuso dos endpoints | Tentativa de senha: limite próprio no login da equipe e senha de ao menos 16 caracteres. Caminho com `..`: recusado com `400` pelo Spring Security |
+
+**Achados do CP6:** a request `Create user account` da collection criava um `MANAGER` com `changeme123`. Com a API
+pública, quem a executasse na AWS abriria uma conta com senha conhecida. Corrigido: a senha é aleatória a cada execução.
+
+**Riscos residuais:** quatro, registrados no Grupo 5 da
+[TD-003](../../../tech-debt/TD-003-achados-de-seguranca-aceitos-sem-correcao.md), com justificativa, mitigação e gatilho de
+correção. O aceite do responsável está pendente e é decidido no CP9.
 
 ## Evidências de verificação
 
@@ -174,3 +183,14 @@ A preencher no CP6 e confirmar no CP8.
 - **Senha perdida:** trocar o secret e repetir o deploy.
 - **Infra:** reverter por PR e aplicar; ou destruir e recriar, já que o ambiente é descartável.
 - **Migrations:** `N/A`, não há mudança de schema.
+
+### CP6 (2026-12-19)
+
+- Ambiente: pilha Docker isolada com a imagem desta branch, MySQL vazio, perfil `default`, senha do `admin` obrigatória
+  e gerada na hora. Na frente, um processo local imitou as rotas do Gateway; o API Gateway real fica para o CP8.
+- Collection: 27 de 27 passos verdes (os do `make e2e`, sem as duas probes, mais `Create user account`), com o login
+  usando `adminPassword`.
+- Pasta `API Gateway (AWS only)`: 4 requests, 6 verificações, 0 falhas. `changeme123` respondeu `401`.
+- `load-test/hpa-load.js` lido pela entrada padrão do k6, em versão encurtada: 290 requisições, 0 falhas. O
+  `kubectl run` no EKS fica para o CP8.
+- `./mvnw clean verify`: sem falhas, com a meta de cobertura atendida.

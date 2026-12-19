@@ -49,14 +49,16 @@ O workflow `CD` (`.github/workflows/cd.yml`) entrega a aplicação num cluster k
 descartado no fim. Ele roda em pushes na `dev`, incluindo merges de PRs. Abrir ou atualizar um PR para `dev` ou
 `main` executa o `CI`; o `CD` executa depois do merge na `dev` e também em pushes diretos nela. O environment
 `kind-ci` e seus secrets precisam estar configurados no repositório que executa o workflow (exige acesso de
-administração). A entrega na AWS é um workflow separado e manual
+administração). A entrega na AWS é um workflow separado
 ([`cd-aws.yml`](#entrega-na-aws-cd-awsyml)).
 
 | Job | Depende de | O que faz |
 |---|---|---|
-| `Build and test` | — | `./mvnw clean verify` (testes e gate JaCoCo) |
-| `Build and push image` | `Build and test` | `docker build` e push de `ghcr.io/<dono em minúsculas>/workshop-management-system:<sha do commit>` com o `GITHUB_TOKEN` |
-| `Deploy to kind and smoke test` | `Build and push image` | Terraform `infra/local/cluster` e `infra/local/database`, `secrets.env` a partir do environment, `kubectl apply -k k8s/overlays/local` com a imagem do SHA e smoke test |
+| `Build image / Build and test` | — | `./mvnw clean verify` (testes e gate JaCoCo) |
+| `Build image / Build and push image` | `Build and test` | `docker build` e push de `ghcr.io/<dono em minúsculas>/workshop-management-system:<sha do commit>` com o `GITHUB_TOKEN` |
+| `Deploy to kind and smoke test` | `Build image` | Terraform `infra/local/cluster` e `infra/local/database`, `secrets.env` a partir do environment, `kubectl apply -k k8s/overlays/local` com a imagem do SHA e smoke test |
+
+Os dois primeiros jobs ficam no workflow reutilizável `build-image.yml`, chamado também pelo `cd-aws.yml`.
 
 O smoke test espera o rollout, exige readiness `UP`, faz login com o admin de bootstrap e chama
 `GET /api/service-orders` com o token (deve dar `200`). Se algo falhar, o step `Diagnostics` mostra pods, `describe` e
@@ -87,36 +89,35 @@ Uma execução completa leva ~6 min (meta: até 40 min).
 
 ## Entrega na AWS (`cd-aws.yml`)
 
-O workflow `CD AWS` (`.github/workflows/cd-aws.yml`) implanta no EKS do AWS Academy a imagem que o `cd.yml` já
-publicou. Ele implanta **só a aplicação**: desde a fase 3, a rede, o cluster e o banco pertencem aos repositórios
+O workflow `CD AWS` (`.github/workflows/cd-aws.yml`) implanta **só a aplicação** no EKS do AWS Academy. A rede, o
+cluster, o API Gateway e o banco pertencem aos repositórios
 [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) e
 [`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db), cujo Terraform roda nas próprias
 pipelines (ADR-010; etapas 2 e 3 do [guia da AWS](../setup/aws-academy.md#2-criar-rede-e-cluster)). Os dois precisam
-ter sido aplicados na sessão atual do lab antes do disparo.
+ter sido aplicados na sessão atual do lab.
 
-Ele continua **só manual** (`workflow_dispatch`). O gatilho automático na `main` e o smoke test pela URL do API
-Gateway entram com o Gateway, no passo 5 da fase 3 (feature `terraform-pipeline-delivery`, decisão D20). O "deploy
-automático da `main`" já acontece nos repositórios de infra.
+| Gatilho | Jobs | Imagem |
+|---|---|---|
+| Push na `main` (merge de PR) | `preflight` → `build` → `deploy` | Testada e gerada na hora, para o commit da `main` |
+| **Run workflow**, a partir da `dev` ou da `main` | `preflight` → `deploy` | Já publicada: a do commit, ou a do `image_sha` (SHA completo) |
 
-**Disparo:** **Actions → CD AWS → Run workflow**. O campo opcional `image_sha` aceita o SHA completo de um commit cuja
-imagem já está no GHCR; vazio, usa o commit do próprio run. O GitHub só lista um workflow `workflow_dispatch` se o
-arquivo estiver na **branch padrão** do repositório (a `dev`, na Organization).
+Promova para a `main` só com o lab ligado e a infraestrutura criada. Fora disso, o `preflight` falha logo no início, com
+a causa, e nada muda na AWS. O GitHub só lista um workflow `workflow_dispatch` se o arquivo estiver na **branch padrão**
+do repositório (a `dev`, na Organization).
 
-| Step | O que faz |
+| Job e step | O que faz |
 |---|---|
-| `Validate inputs` | Exige `image_sha` com 40 caracteres hexadecimais e `AWS_ALLOWED_CIDR` com um único IPv4 `/32` (*fail-safe*: nunca `0.0.0.0/0`) |
-| `Check AWS credentials` | `aws sts get-caller-identity`, com a saída descartada (no lab, o ARN traz o número da conta e o e-mail do aluno): com a sessão expirada, falha aqui, antes de tocar em qualquer recurso. Também mascara o número da conta, que o `update-kubeconfig` imprimiria no ARN do cluster |
-| `Check preconditions` | O cluster `workshop` existe (senão: "apply workshop-infra-k8s") e a imagem `:sha` existe no GHCR |
-| `Configure kubectl` | `aws eks update-kubeconfig` |
-| `Check database contract` | O ConfigMap `workshop-db` existe no namespace `workshop` (senão: "apply workshop-infra-db") |
-| `Write application secrets` | Gera `k8s/overlays/aws/secrets.env` a partir dos secrets do environment (`umask 077`) |
-| `Deploy application` | Libera também o IP do runner no load balancer, cria o ConfigMap do simulador, fixa a imagem `:sha` e aplica o overlay com `--server-side` (aplicação dos manifestos) |
-| `Smoke test` | Rollout, hostname do load balancer, readiness `UP`, login e `GET /api/service-orders` = `200`, tudo pela internet |
-| `Diagnostics` | Só em falha, e só se o kubectl foi configurado: pods, `describe` e log do app |
-| `Revoke runner access` | Roda mesmo após falha (`always()`): deixa só `AWS_ALLOWED_CIDR` no load balancer e confere sem imprimir o IP |
+| `preflight` / `Validate inputs and secrets` | Formato do SHA, senha do `admin` (16 a 72 letras e números) e segredo do emissor da Lambda |
+| `preflight` / `Check AWS credentials` | `aws sts get-caller-identity`, com a saída descartada (no lab, o ARN traz o número da conta e o e-mail do aluno). Também mascara o número da conta |
+| `preflight` / `Check infrastructure` | Cluster, rota da aplicação no API Gateway e ConfigMap `workshop-db`; a mensagem diz qual repositório aplicar |
+| `preflight` / `Check published image` | Só no disparo manual: a imagem existe no GHCR |
+| `build` | `build-image.yml`: `./mvnw clean verify`, `docker build` e push |
+| `deploy` / `Write application secrets` | Gera `k8s/overlays/aws/secrets.env` a partir dos secrets do environment (`umask 077`) |
+| `deploy` / `Deploy application` | ConfigMap do simulador, imagem `:sha` e overlay com `--server-side` |
+| `deploy` / `Smoke test` | Pela URL do API Gateway: saúde `UP`; login do `admin` com a senha do ambiente e listagem de OS respondem `200`; login com a senha publicada responde `401`; `/actuator` não é exposto |
+| `deploy` / `Diagnostics` | Só em falha, e só se o kubectl foi configurado: pods, `describe` e log do app |
 
-`concurrency` com `cancel-in-progress: false`: um segundo disparo espera o primeiro terminar. Um deploy cancelado
-pula o `Revoke runner access` e deixaria o IP do runner liberado no load balancer.
+`concurrency` com `cancel-in-progress: false`: um segundo disparo espera o primeiro terminar.
 
 **Configuração (Settings → Secrets and variables → Actions):**
 
@@ -125,8 +126,8 @@ pula o `Revoke runner access` e deixaria o IP do runner liberado no load balance
 | Organization | Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Credenciais da sessão atual do lab (**AWS Details**); atualizar a cada Start Lab. Valem para os 4 repositórios |
 | Organization | Variable | `AWS_REGION` | `us-east-1` |
 | Environment `hml` | Secret | `APP_SECURITY_JWT_SECRET`, `APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET` | Os mesmos do `k8s/overlays/aws/secrets.env` local, para o Postman continuar assinando o webhook com o mesmo segredo |
-| Environment `hml` | Secret | `APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET` | Segredo do emissor da Lambda de CPF: **mesmo valor** do `CUSTOMER_AUTH_JWT_SECRET` do environment `hml` do `workshop-auth-lambda` e diferente de `APP_SECURITY_JWT_SECRET`. Sem ele, o `cd-aws.yml` para no passo "Write application secrets" |
-| Environment `hml` | Secret | `AWS_ALLOWED_CIDR` | Seu IP público + `/32`. É *secret*, e não *variable*: o GitHub imprime os valores de `env:` no topo de cada step e só mascara os *secrets*. O workflow valida o formato do mesmo jeito |
+| Environment `hml` | Secret | `APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET` | Segredo do emissor da Lambda de CPF: **mesmo valor** do `CUSTOMER_AUTH_JWT_SECRET` do environment `hml` do `workshop-auth-lambda` e diferente de `APP_SECURITY_JWT_SECRET` |
+| Environment `hml` | Secret | `APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD` | Senha do `admin` na AWS: 16 a 72 letras e números. Para trocá-la, atualize o secret e execute o workflow de novo; tokens já emitidos valem até 1 hora |
 
 O environment `hml` só aceita as branches `dev` e `main`. Não crie `AWS_*` no nível do repositório ou do environment:
 um secret com o mesmo nome **esconde** o da Organization (environment > repositório > Organization), e uma credencial
@@ -136,10 +137,8 @@ Regra para novos valores: *variable* só para o que poderia estar no README (reg
 qualquer dado que identifique uma pessoa vão em *secret*. Os repositórios são públicos, e os logs de um run podem ser
 lidos por qualquer pessoa logada no GitHub.
 
-O IP do runner fica liberado só durante o smoke test: o runner é uma máquina do GitHub, fora do seu `/32`, e sem essa
-liberação o smoke test pelo load balancer daria timeout.
-
-Execuções registradas (2026-10-24, no fork da fase 2, quando o workflow ainda criava o banco):
+Execuções registradas (2026-10-24, no fork da fase 2, quando o workflow ainda criava o banco e usava um load balancer
+público, liberado por IP pelo secret `AWS_ALLOWED_CIDR`, que não é mais usado):
 
 | Run | Resultado | O que prova |
 |---|---|---|

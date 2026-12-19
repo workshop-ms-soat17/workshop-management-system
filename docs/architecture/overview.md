@@ -153,29 +153,33 @@ flowchart LR
 
 Infraestrutura provisionada na região `us-east-1` do Learner Lab, pelo Terraform rodando nas pipelines de dois
 repositórios próprios (ADR-010): [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) cria
-a rede e o cluster (17 recursos), e [`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db)
-cria o banco e os objetos de conexão (8 recursos), com o state num bucket S3. O Kustomize (`k8s/overlays/aws`, pelo
-`cd-aws.yml` deste repositório) cria a aplicação; o load balancer é criado pela AWS a partir do Service
-`LoadBalancer`. Recursos, comandos e custo: [Ambiente AWS Academy](../setup/aws-academy.md).
+a rede, o cluster e a entrada pelo API Gateway (36 recursos), e
+[`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db) cria o banco e os objetos de conexão (10
+recursos), com o state num bucket S3. O Kustomize (`k8s/overlays/aws`, pelo `cd-aws.yml` deste repositório) cria a
+aplicação, e o [`workshop-auth-lambda`](https://github.com/workshop-ms-soat17/workshop-auth-lambda), o login por CPF.
+Recursos, comandos e custo: [Ambiente AWS Academy](../setup/aws-academy.md).
 
 ```mermaid
 flowchart TB
-    user(["Postman / k6<br/>(só o IP liberado, /32)"])
+    user(["Cliente, equipe<br/>e gateway externo"])
     ghcr[("GHCR<br/>imagem :sha")]
     tf["Terraform nas pipelines<br/>workshop-infra-k8s + workshop-infra-db"]
 
     subgraph managed["Serviços gerenciados da AWS (fora da VPC)"]
         eksapi["Control plane do EKS<br/>Kubernetes 1.35"]
         s3[("S3<br/>state do Terraform")]
+        api["API Gateway (HTTP API)<br/>limite por rota + log de acesso"]
     end
 
     subgraph vpc["VPC 10.0.0.0/16 · use1-az1 e use1-az2"]
         igw["Internet Gateway"]
         subgraph pub["Subnets públicas"]
-            lb["Load Balancer<br/>loadBalancerSourceRanges"]
             nat["NAT Gateway<br/>+ Elastic IP"]
         end
         subgraph priv["Subnets privadas"]
+            link["VPC Link"]
+            lb["NLB interno<br/>:80"]
+            lambda["Lambda<br/>login por CPF"]
             subgraph nodes["Node group: 2 × t3.medium (1 por AZ)"]
                 app["workshop-app<br/>HPA 2 a 4 pods"]
                 side["Mailpit + Supplier simulator"]
@@ -185,7 +189,10 @@ flowchart TB
         end
     end
 
-    user -->|"HTTP :80"| igw --> lb -->|"pods prontos"| app
+    user -->|"HTTPS"| api
+    api -->|"/api/** e /health"| link --> lb -->|"NodePort 30080"| app
+    api -->|"POST /auth/customer"| lambda
+    lambda -->|"3306, só leitura<br/>de uma view"| rds
     app -->|"3306, só do SG dos nodes<br/>sslMode=REQUIRED"| rds
     app --> side
     metrics -.->|"uso de CPU"| app
@@ -200,11 +207,13 @@ flowchart TB
 Escolhas que o diagrama mostra:
 
 - **Nodes e RDS nas subnets privadas:** não têm IP público. Os nodes saem para a internet (imagem no GHCR) pela NAT; o
-  RDS só aceita a porta 3306 vinda do security group dos nodes.
+  RDS só aceita a porta 3306 vinda dos security groups dos nodes e da Lambda.
 - **Um único NAT** (em `use1-az1`) para economizar crédito; se essa AZ cair, os nodes perdem a saída para a internet.
   Aceito num ambiente descartável.
-- **Load balancer restrito a um `/32`:** a conta `admin` de bootstrap existe em todos os ambientes, então a API não fica
-  aberta para a internet inteira.
+- **Entrada única:** só o API Gateway tem endereço público, e ele só encaminha `/auth/customer`, `/api/**` e `/health`
+  ([ADR-009](../adr/ADR-009-api-gateway-e-padrao-de-comunicacao.md)). O NLB é interno, e cada security group do
+  caminho só aceita o anterior.
+- **Senha própria do `admin`:** a aplicação troca a senha publicada na migration antes de ficar pronta.
 - **Nodes fixos, pods elásticos:** o HPA escala os pods entre 2 e 4; os 2 nodes não escalam (fora de escopo).
 - **Sem roles novas de IAM:** o cluster e os nodes usam a `LabRole` fornecida pelo lab.
 
@@ -212,8 +221,9 @@ Escolhas que o diagrama mostra:
 
 O `cd.yml` roda a cada push na branch de entrega: publica a imagem e a testa num cluster kind criado e descartado
 dentro do próprio runner. Na AWS, a infraestrutura vem antes, pelas pipelines `Terraform` dos repositórios de infra
-(`apply` automático no push na `main` ou manual a partir da `dev`). Depois, o `cd-aws.yml` é disparado manualmente e
-implanta no EKS a imagem publicada pelo `cd.yml`. Detalhes em [CI/CD](../operations/ci-cd.md).
+(`apply` automático no push na `main` ou manual a partir da `dev`). Depois, o `cd-aws.yml` implanta no EKS:
+no merge na `main`, ele testa e gera a própria imagem; no disparo manual, usa a publicada pelo `cd.yml`. Detalhes em
+[CI/CD](../operations/ci-cd.md).
 
 ```mermaid
 flowchart LR
@@ -229,11 +239,14 @@ flowchart LR
     subgraph infra["Repositórios de infra: Terraform (pipeline)"]
         k8s["workshop-infra-k8s<br/>rede + EKS"] --> db["workshop-infra-db<br/>RDS + workshop-db"]
     end
-    dev -->|"Run workflow"| awsapp
-    subgraph cdaws["GitHub Actions: cd-aws.yml (manual)"]
-        awsapp["Kustomize<br/>k8s/overlays/aws"] --> awssmoke["smoke test<br/>pelo load balancer"]
+    dev -->|"merge na main ou Run workflow"| pre
+    subgraph cdaws["GitHub Actions: cd-aws.yml"]
+        pre["preflight"] -->|"main"| awsbuild["testes + imagem"] --> awsapp
+        pre -->|"manual"| awsapp["Kustomize<br/>k8s/overlays/aws"]
+        awsapp --> awssmoke["smoke test<br/>pelo API Gateway"]
     end
-    db -.->|"pré-condição"| awsapp
+    db -.->|"pré-condição"| pre
+    awsbuild -->|"push :sha"| ghcr
     ghcr -->|"pull :sha"| awsapp
     awsapp --> eks["EKS + RDS"]
 ```
@@ -245,7 +258,7 @@ flowchart LR
 | Docker Compose | Desenvolvimento do dia a dia | `docker compose up -d --build` | [Execução local com Docker Compose](../setup/local-docker-compose.md) |
 | kind (local) | Reproduzir o Kubernetes no PC: probes, rolling update, HPA | Terraform (cluster e banco) + Kustomize | [Ambiente Kubernetes local](../setup/local-kubernetes.md) |
 | kind (pipeline) | Provar a cada push que a imagem sobe e responde | `cd.yml`, num cluster criado e descartado no runner | [CI/CD](../operations/ci-cd.md) |
-| AWS Academy | Ambiente em nuvem (EKS + RDS), acessível pela internet a partir de um IP liberado | Terraform nas pipelines de `workshop-infra-k8s` e `workshop-infra-db` + `cd-aws.yml` (ou Kustomize manual) | [Ambiente AWS Academy](../setup/aws-academy.md) |
+| AWS Academy | Ambiente em nuvem (EKS + RDS), acessível pela internet pelo API Gateway | Terraform nas pipelines de `workshop-infra-k8s` e `workshop-infra-db` + `cd-aws.yml` (ou Kustomize manual) | [Ambiente AWS Academy](../setup/aws-academy.md) |
 
 Decisões que valem para todos os ambientes:
 

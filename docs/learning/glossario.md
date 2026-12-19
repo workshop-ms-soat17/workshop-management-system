@@ -1319,6 +1319,12 @@ casos, mas num deles vai até o arquivo
 o `destroy` dizia "segredo removido" até com credencial vencida. O certo é tolerar só o erro esperado
 (`ParameterNotFound`) e falhar no resto. Analogia: marcar "peça devolvida" na ficha sem conferir a prateleira.
 
+### Teste de carga de dentro do cluster
+Um pod temporário do k6 chama o Service direto, sem passar pelo API Gateway. Pela porta da frente, o limite de
+requisições responderia `429` e a aplicação nunca sentiria a carga. Na oficina: para testar quantos carros os mecânicos
+aguentam, colocam-se carros direto no pátio, porque a recepção só deixa entrar alguns por minuto. Usado em
+[load-testing-hpa.md](../operations/load-testing-hpa.md#na-aws).
+
 ### Smoke test que espera um erro (`401`)
 
 O sucesso de um teste pode ser uma resposta de erro, se ela só existir quando tudo funcionou. O `401` da Lambda sai
