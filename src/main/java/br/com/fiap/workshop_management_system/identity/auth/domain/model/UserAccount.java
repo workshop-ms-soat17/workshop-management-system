@@ -69,6 +69,14 @@ public class UserAccount {
         }
     }
 
+    /**
+     * Replaces the credential. Receives the hash, never the raw password, like {@link #create}.
+     */
+    public void changePasswordHash(String newPasswordHash) {
+        requirePasswordHash(newPasswordHash);
+        this.passwordHash = newPasswordHash;
+    }
+
     public UUID id() {
         return id;
     }
