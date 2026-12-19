@@ -9,6 +9,7 @@ import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.m
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.model.EstimateLine;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.model.EstimateStatus;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.repository.EstimateRepository;
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.AccessScope;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderResponse;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.DiagnosisItem;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.Money;
@@ -140,13 +141,13 @@ class ApplyExternalStatusUpdateUseCaseTest {
         when(serviceOrderRepository.findById(serviceOrder.id())).thenReturn(Optional.of(serviceOrder));
         when(estimateRepository.findByServiceOrderIdAndStatus(serviceOrder.id(), EstimateStatus.SENT))
                 .thenReturn(sentEstimates);
-        when(decideEstimateLinesUseCase.execute(any(), any())).thenReturn(response);
+        when(decideEstimateLinesUseCase.execute(any(), any(), any())).thenReturn(response);
         return response;
     }
 
     private DecideEstimateLinesRequest capturedRequest(UUID estimateId) {
         ArgumentCaptor<DecideEstimateLinesRequest> captor = ArgumentCaptor.forClass(DecideEstimateLinesRequest.class);
-        verify(decideEstimateLinesUseCase).execute(eq(estimateId), captor.capture());
+        verify(decideEstimateLinesUseCase).execute(eq(estimateId), captor.capture(), eq(AccessScope.unrestricted()));
         return captor.getValue();
     }
 

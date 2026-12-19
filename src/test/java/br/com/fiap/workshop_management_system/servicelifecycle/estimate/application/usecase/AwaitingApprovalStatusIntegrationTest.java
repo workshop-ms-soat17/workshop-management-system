@@ -9,6 +9,7 @@ import br.com.fiap.workshop_management_system.servicelifecycle.estimate.applicat
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.model.Estimate;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.model.EstimateStatus;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.repository.EstimateRepository;
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.AccessScope;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderStatusLabel;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto
         .ServiceOrderStatusResponse;
@@ -83,7 +84,7 @@ class AwaitingApprovalStatusIntegrationTest {
         UUID executionId = estimate.lines().getFirst().serviceExecutionId();
 
         decideEstimateLinesUseCase.execute(estimate.id(), new DecideEstimateLinesRequest(List.of(
-                new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED))));
+                new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED))), AccessScope.unrestricted());
 
         assertStatus(serviceOrder.id(), ServiceOrderStatus.IN_PROGRESS, ServiceOrderStatusLabel.EXECUCAO);
         assertEquals(EstimateStatus.CLOSED, estimateStatus(estimate.id()));
@@ -128,7 +129,8 @@ class AwaitingApprovalStatusIntegrationTest {
     }
 
     private void assertStatus(UUID serviceOrderId, ServiceOrderStatus status, ServiceOrderStatusLabel label) {
-        ServiceOrderStatusResponse response = getServiceOrderStatusUseCase.execute(serviceOrderId);
+        ServiceOrderStatusResponse response = getServiceOrderStatusUseCase.execute(serviceOrderId,
+                AccessScope.unrestricted());
         assertEquals(status, response.status());
         assertEquals(label, response.statusLabel());
     }

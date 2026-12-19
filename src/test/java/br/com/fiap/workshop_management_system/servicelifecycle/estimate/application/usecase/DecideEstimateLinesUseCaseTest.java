@@ -6,6 +6,7 @@ import br.com.fiap.workshop_management_system.servicelifecycle.estimate.applicat
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.model.Estimate;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.model.EstimateStatus;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.repository.EstimateRepository;
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.AccessScope;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderResponse;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.DiagnosisItem;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.Money;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,7 +80,8 @@ class DecideEstimateLinesUseCaseTest {
 
         ServiceOrderResponse response = useCase.execute(estimate.id(),
                 new DecideEstimateLinesRequest(List.of(
-                        new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED))));
+                        new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED))),
+                AccessScope.unrestricted());
 
         assertEquals(ServiceExecutionStatus.READY, response.executions().get(0).status());
         assertEquals(ServiceExecutionStatus.READY,
@@ -98,7 +101,8 @@ class DecideEstimateLinesUseCaseTest {
 
         ServiceOrderResponse response = useCase.execute(estimate.id(),
                 new DecideEstimateLinesRequest(List.of(
-                        new LineDecisionRequest(executionId, EstimateLineDecision.REJECTED))));
+                        new LineDecisionRequest(executionId, EstimateLineDecision.REJECTED))),
+                AccessScope.unrestricted());
 
         assertEquals(ServiceExecutionStatus.REJECTED, response.executions().get(0).status());
     }
@@ -117,7 +121,8 @@ class DecideEstimateLinesUseCaseTest {
         ServiceOrderResponse response = useCase.execute(estimate.id(),
                 new DecideEstimateLinesRequest(List.of(
                         new LineDecisionRequest(approvedId, EstimateLineDecision.APPROVED),
-                        new LineDecisionRequest(rejectedId, EstimateLineDecision.REJECTED))));
+                        new LineDecisionRequest(rejectedId, EstimateLineDecision.REJECTED))),
+                AccessScope.unrestricted());
 
         assertEquals(ServiceExecutionStatus.READY, response.executions().get(0).status());
         assertEquals(ServiceExecutionStatus.REJECTED, response.executions().get(1).status());
@@ -136,7 +141,8 @@ class DecideEstimateLinesUseCaseTest {
 
         useCase.execute(estimate.id(),
                 new DecideEstimateLinesRequest(List.of(
-                        new LineDecisionRequest(approvedId, EstimateLineDecision.APPROVED))));
+                        new LineDecisionRequest(approvedId, EstimateLineDecision.APPROVED))),
+                AccessScope.unrestricted());
 
         assertEquals(EstimateStatus.SENT, estimates.findById(estimate.id()).orElseThrow().status());
     }
@@ -153,7 +159,7 @@ class DecideEstimateLinesUseCaseTest {
                 estimates, serviceOrders, commands -> List.of());
 
         useCase.execute(estimate.id(), new DecideEstimateLinesRequest(List.of(
-                new LineDecisionRequest(executionId, EstimateLineDecision.REJECTED))));
+                new LineDecisionRequest(executionId, EstimateLineDecision.REJECTED))), AccessScope.unrestricted());
 
         ServiceOrder saved = serviceOrders.findById(serviceOrder.id()).orElseThrow();
         assertFalse(saved.hasSentEstimateWithPendingLines());
@@ -179,7 +185,7 @@ class DecideEstimateLinesUseCaseTest {
                 estimates, serviceOrders, commands -> List.of());
 
         useCase.execute(estimate.id(), new DecideEstimateLinesRequest(List.of(
-                new LineDecisionRequest(executionId, EstimateLineDecision.REJECTED))));
+                new LineDecisionRequest(executionId, EstimateLineDecision.REJECTED))), AccessScope.unrestricted());
 
         assertEquals(EstimateStatus.CLOSED, estimates.findById(estimate.id()).orElseThrow().status());
         assertTrue(serviceOrders.findById(serviceOrder.id()).orElseThrow().hasSentEstimateWithPendingLines());
@@ -197,7 +203,7 @@ class DecideEstimateLinesUseCaseTest {
                 estimates, serviceOrders, commands -> List.of());
 
         useCase.execute(estimate.id(), new DecideEstimateLinesRequest(List.of(
-                new LineDecisionRequest(rejectedId, EstimateLineDecision.REJECTED))));
+                new LineDecisionRequest(rejectedId, EstimateLineDecision.REJECTED))), AccessScope.unrestricted());
 
         ServiceOrder saved = serviceOrders.findById(serviceOrder.id()).orElseThrow();
         assertTrue(saved.hasSentEstimateWithPendingLines());
@@ -217,7 +223,8 @@ class DecideEstimateLinesUseCaseTest {
 
         assertThrows(IllegalStateException.class, () -> useCase.execute(estimate.id(),
                 new DecideEstimateLinesRequest(List.of(
-                        new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED)))));
+                        new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED))),
+                AccessScope.unrestricted()));
 
         assertEquals(ServiceExecutionStatus.PENDING,
                 serviceOrders.findById(serviceOrder.id()).orElseThrow().serviceExecutions().get(0).status());
@@ -232,7 +239,8 @@ class DecideEstimateLinesUseCaseTest {
 
         assertThrows(NoSuchElementException.class, () -> useCase.execute(UUID.randomUUID(),
                 new DecideEstimateLinesRequest(List.of(
-                        new LineDecisionRequest(UUID.randomUUID(), EstimateLineDecision.APPROVED)))));
+                        new LineDecisionRequest(UUID.randomUUID(), EstimateLineDecision.APPROVED))),
+                AccessScope.unrestricted()));
     }
 
     @Test
@@ -255,7 +263,8 @@ class DecideEstimateLinesUseCaseTest {
         assertThrows(NoSuchElementException.class, () -> useCase.execute(estimate.id(),
                 new DecideEstimateLinesRequest(List.of(
                         new LineDecisionRequest(inEstimateId, EstimateLineDecision.APPROVED),
-                        new LineDecisionRequest(outsideEstimateId, EstimateLineDecision.APPROVED)))));
+                        new LineDecisionRequest(outsideEstimateId, EstimateLineDecision.APPROVED))),
+                AccessScope.unrestricted()));
 
         assertEquals(ServiceExecutionStatus.PENDING,
                 serviceOrders.findById(serviceOrder.id()).orElseThrow().serviceExecutions().get(0).status());
@@ -274,7 +283,8 @@ class DecideEstimateLinesUseCaseTest {
         assertThrows(IllegalArgumentException.class, () -> useCase.execute(estimate.id(),
                 new DecideEstimateLinesRequest(List.of(
                         new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED),
-                        new LineDecisionRequest(executionId, EstimateLineDecision.REJECTED)))));
+                        new LineDecisionRequest(executionId, EstimateLineDecision.REJECTED))),
+                AccessScope.unrestricted()));
     }
 
     @Test
@@ -300,7 +310,8 @@ class DecideEstimateLinesUseCaseTest {
         assertThrows(IllegalStateException.class, () -> useCase.execute(estimate.id(),
                 new DecideEstimateLinesRequest(List.of(
                         new LineDecisionRequest(pendingId, EstimateLineDecision.APPROVED),
-                        new LineDecisionRequest(alreadyRejectedId, EstimateLineDecision.APPROVED)))));
+                        new LineDecisionRequest(alreadyRejectedId, EstimateLineDecision.APPROVED))),
+                AccessScope.unrestricted()));
 
         // save() is only reached after every decision in the request succeeds; a mid-loop failure
         // means nothing from this call is persisted, even though the in-memory ServiceOrder instance
@@ -336,7 +347,8 @@ class DecideEstimateLinesUseCaseTest {
 
         ServiceOrderResponse response = useCase.execute(estimate.id(),
                 new DecideEstimateLinesRequest(List.of(
-                        new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED))));
+                        new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED))),
+                AccessScope.unrestricted());
 
         assertEquals(ServiceExecutionStatus.READY, response.executions().getFirst().status());
         assertEquals(reservationId, response.executions().getFirst().stockReservationId());
@@ -371,7 +383,8 @@ class DecideEstimateLinesUseCaseTest {
 
         ServiceOrderResponse response = useCase.execute(estimate.id(),
                 new DecideEstimateLinesRequest(List.of(
-                        new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED))));
+                        new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED))),
+                AccessScope.unrestricted());
 
         assertEquals(ServiceExecutionStatus.AWAITING_ITEMS, response.executions().getFirst().status());
         assertEquals(null, response.executions().getFirst().stockReservationId());
@@ -415,12 +428,81 @@ class DecideEstimateLinesUseCaseTest {
         ServiceOrderResponse response = useCase.execute(estimate.id(),
                 new DecideEstimateLinesRequest(List.of(
                         new LineDecisionRequest(availableExecutionId, EstimateLineDecision.APPROVED),
-                        new LineDecisionRequest(unavailableExecutionId, EstimateLineDecision.APPROVED))));
+                        new LineDecisionRequest(unavailableExecutionId, EstimateLineDecision.APPROVED))),
+                AccessScope.unrestricted());
 
         assertEquals(ServiceExecutionStatus.READY, response.executions().get(0).status());
         assertEquals(reservationId, response.executions().get(0).stockReservationId());
         assertEquals(ServiceExecutionStatus.AWAITING_ITEMS, response.executions().get(1).status());
         assertEquals(null, response.executions().get(1).stockReservationId());
+    }
+
+    @Test
+    void ownerDecidesTheEstimate() {
+        ServiceOrder serviceOrder = diagnosedServiceOrder("Oil change");
+        Estimate estimate = estimateFor(serviceOrder);
+        DecideEstimateLinesUseCase useCase = new DecideEstimateLinesUseCase(
+                new InMemoryEstimateRepository(estimate), new InMemoryServiceOrderRepository(serviceOrder),
+                commands -> List.of());
+
+        ServiceOrderResponse response = useCase.execute(estimate.id(),
+                approve(serviceOrder.serviceExecutions().getFirst().id()),
+                AccessScope.ownedBy(serviceOrder.customerId()));
+
+        assertEquals(ServiceExecutionStatus.READY, response.executions().getFirst().status());
+    }
+
+    @Test
+    void foreignEstimateFailsLikeAMissingOneWithoutAnyEffect() {
+        ServiceOrder serviceOrder = serviceOrderWithStockRequirement(UUID.randomUUID());
+        serviceOrder.freezeStockRequirements(serviceOrder.openDiagnosisId());
+        UUID executionId = serviceOrder.serviceExecutions().getFirst().id();
+        InMemoryServiceOrderRepository serviceOrders = new InMemoryServiceOrderRepository(serviceOrder);
+        Estimate estimate = estimateFor(serviceOrder);
+        List<Object> effects = new ArrayList<>();
+        DecideEstimateLinesUseCase useCase = new DecideEstimateLinesUseCase(
+                new InMemoryEstimateRepository(estimate), serviceOrders,
+                commands -> {
+                    effects.add(commands);
+                    return List.of();
+                },
+                effects::add);
+        AccessScope anotherCustomer = AccessScope.ownedBy(UUID.randomUUID());
+
+        assertFailsAsMissing(useCase, estimate.id(), approve(executionId), anotherCustomer);
+
+        assertEquals(ServiceExecutionStatus.PENDING, serviceOrder.serviceExecutions().getFirst().status());
+        assertEquals(EstimateStatus.SENT, estimate.status());
+        assertEquals(0, serviceOrders.saveCount);
+        assertTrue(effects.isEmpty());
+    }
+
+    @Test
+    void foreignEstimateHidesItsLinesAndWhetherItIsClosed() {
+        ServiceOrder serviceOrder = diagnosedServiceOrder("Oil change");
+        UUID executionId = serviceOrder.serviceExecutions().getFirst().id();
+        Estimate estimate = estimateFor(serviceOrder);
+        DecideEstimateLinesUseCase useCase = new DecideEstimateLinesUseCase(
+                new InMemoryEstimateRepository(estimate), new InMemoryServiceOrderRepository(serviceOrder),
+                commands -> List.of());
+        AccessScope anotherCustomer = AccessScope.ownedBy(UUID.randomUUID());
+
+        assertFailsAsMissing(useCase, estimate.id(), approve(UUID.randomUUID()), anotherCustomer);
+        estimate.close();
+        assertFailsAsMissing(useCase, estimate.id(), approve(executionId), anotherCustomer);
+    }
+
+    private static DecideEstimateLinesRequest approve(UUID executionId) {
+        return new DecideEstimateLinesRequest(List.of(
+                new LineDecisionRequest(executionId, EstimateLineDecision.APPROVED)));
+    }
+
+    private static void assertFailsAsMissing(
+            DecideEstimateLinesUseCase useCase, UUID estimateId, DecideEstimateLinesRequest request,
+            AccessScope scope) {
+        NoSuchElementException refusal = assertThrows(
+                NoSuchElementException.class, () -> useCase.execute(estimateId, request, scope));
+        assertEquals("Estimate not found: " + estimateId, refusal.getMessage());
     }
 
     private ServiceOrder serviceOrderWithStockRequirement(UUID stockItemId) {

@@ -1,5 +1,6 @@
 package br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.usecase;
 
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.AccessScope;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderMapper;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderStatusResponse;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.ServiceOrder;
@@ -22,8 +23,8 @@ public class GetServiceOrderStatusUseCase {
     }
 
     @Transactional(readOnly = true)
-    public ServiceOrderStatusResponse execute(UUID id) {
-        ServiceOrder serviceOrder = ServiceOrderFinder.getOrThrow(repository, id);
+    public ServiceOrderStatusResponse execute(UUID id, AccessScope scope) {
+        ServiceOrder serviceOrder = ServiceOrderFinder.getOrThrow(repository, id, scope);
         return ServiceOrderMapper.toStatusResponse(serviceOrder);
     }
 }
