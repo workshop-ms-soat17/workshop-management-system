@@ -1360,3 +1360,9 @@ Escrever o teste antes da correção e vê-lo falhar pelo motivo esperado. Se el
 o problema. Analogia: testar o alarme abrindo a porta antes de confiar nele. Aqui: o teste do catálogo recebeu `201` onde
 esperava `403`, e só então a regra foi criada
 ([CP1](../features/identity/customer-ownership-check/implementation-plan.md)).
+
+### Teste de mutação (defeito plantado)
+
+Estragar o código de propósito e conferir se algum teste falha; depois, desfazer. Se nenhum falha, o teste não protege
+nada. Analogia: soltar um parafuso para ver se a inspeção percebe. Aqui foi feito à mão no `AccessScope`
+([CP2](../features/identity/customer-ownership-check/implementation-plan.md)); ferramentas como o PIT automatizam.

@@ -40,12 +40,12 @@ Commit sugerido: `fix(identity): restrict catalog service writes to manager and 
 
 ### CP2 — Escopo de acesso
 
-- [ ] `AccessScope` em `servicelifecycle.serviceorder.application.dto`, com teste unitário (dono, outro cliente, nulo
+- [x] `AccessScope` em `servicelifecycle.serviceorder.application.dto`, com teste unitário (dono, outro cliente, nulo
       dos dois lados, irrestrito e nenhum).
-- [ ] `AccessScopeResolver` em `servicelifecycle.serviceorder.infrastructure.web`, com teste unitário (cada papel,
+- [x] `AccessScopeResolver` em `servicelifecycle.serviceorder.infrastructure.web`, com teste unitário (cada papel,
       gateway HMAC, `CUSTOMER` sem vínculo, papel desconhecido e autenticação ausente).
-- [ ] Ajustar o Javadoc do `AuthenticatedPrincipal`, que hoje recomenda não importar o tipo.
-- [ ] `ModuleStructureTest` verde com a dependência `servicelifecycle` → `identity`.
+- [x] Ajustar o Javadoc do `AuthenticatedPrincipal`, que hoje recomenda não importar o tipo.
+- [x] `ModuleStructureTest` verde com a dependência `servicelifecycle` → `identity`.
 
 Verificação: `./mvnw test -Dtest=AccessScopeTest,AccessScopeResolverTest,ModuleStructureTest`
 
@@ -128,6 +128,14 @@ Preenchidas ao fim de cada checkpoint, com comandos e saídas resumidas.
   `expected:<403> but was:<201>` já na criação. Renomear, alterar preço e arquivar não chegaram a ser exercitados nessa
   execução; `200` e `204` em preço e arquivamento tinham sido provados na revisão da `customer-cpf-authentication`.
 - **Depois:** `./mvnw verify` com 965 testes, 0 falhas; cobertura de linhas de 95,36%.
+
+### CP2 (2026-12-18)
+
+- `AccessScopeTest` (5), `AccessScopeResolverTest` (11) e `ModuleStructureTest` (2) verdes: a dependência
+  `servicelifecycle` → `identity` não criou ciclo.
+- Teste e código foram escritos juntos, sem execução vermelha. Em troca, dois defeitos foram plantados e desfeitos:
+  cliente sem vínculo liberado (2 testes falharam) e papel desconhecido liberado (1 teste falhou).
+- `./mvnw verify`: 981 testes, 0 falhas; 95,38% de linhas, com as duas classes novas em 100% (linhas e desvios).
 
 ## Rollback ou recuperação
 
