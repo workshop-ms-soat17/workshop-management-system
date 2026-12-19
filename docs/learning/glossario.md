@@ -577,6 +577,13 @@ mesma collection na linha de comando (`make e2e`), o que a transforma em smoke t
 test-drive escrito, que qualquer mecânico repete igual. Ver
 [a collection](../api/postman/workshop-management-system.postman_collection.json).
 
+### Stub
+
+Substituto simples de um serviço, que devolve respostas combinadas, para testar quem o chama sem subir o serviço
+verdadeiro. Prova que a chamada está bem montada, **não** que o serviço real funciona. Analogia: testar o painel do carro
+numa bancada que simula o motor. Aqui: as requests do login por CPF foram validadas assim antes do lab
+([CP10](../features/identity/customer-cpf-authentication/implementation-plan.md)).
+
 ### Environment do Postman e precedência de variáveis
 
 Um environment é um conjunto nomeado de variáveis ("Local", "AWS") que se troca num seletor. Quando o mesmo nome
@@ -1318,3 +1325,31 @@ O sucesso de um teste pode ser uma resposta de erro, se ela só existir quando t
 depois de ler o SSM e consultar o banco; o `400` sai **antes** da consulta, então não provaria o banco. Analogia: o
 atendente só diz "não achei seu cadastro" depois de abrir o arquivo
 ([`terraform.yml`](https://github.com/workshop-ms-soat17/workshop-auth-lambda)).
+
+### Teste dependente de ordem
+
+Teste que só passa se rodar antes (ou depois) de outro, em geral por dividir dados fixos num banco compartilhado. O nosso
+passava no Windows e falhava no Linux, porque a ordem das classes muda. Rodar em ordem inversa ajuda a achar. Analogia:
+dois clientes com a mesma vaga marcada; só dá problema quando o outro chega primeiro
+([`CustomerAuthViewMigrationTest`](../../src/test/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/persistence/CustomerAuthViewMigrationTest.java)).
+
+### Autenticado x autorizado, e negar por padrão
+
+Autenticado = sabemos quem é; autorizado = pode fazer aquilo. Uma rota que exige só "estar autenticado" aceita qualquer
+papel. "Negar por padrão" é o contrário: rota sem regra fica fechada. Analogia: o crachá de visitante abre a portaria,
+não o caixa. Aqui: `/api/catalog-services` não tem regra própria no
+[`SecurityConfig`](../../src/main/java/br/com/fiap/workshop_management_system/identity/SecurityConfig.java) e aceita até
+um cliente ([CP10](../features/identity/customer-cpf-authentication/implementation-plan.md)).
+
+### Checagem de posse (e a falha IDOR)
+
+Conferir se o recurso pedido pertence a quem pede, não só se o papel pode usar a rota. Sem ela existe a falha IDOR
+(*Insecure Direct Object Reference*): basta trocar o ID na URL para ver o dado de outra pessoa. Analogia: o balcão
+confere se a OS está no nome de quem pergunta. Recurso alheio responde `404`, não `403`, para não confirmar que existe.
+Aqui: [`customer-ownership-check`](../features/identity/customer-ownership-check/functional-spec.md).
+
+### Falha fechada (*fail closed*)
+
+Quando falta informação ou algo dá errado, o sistema nega o acesso em vez de liberar. Analogia: se o balcão não consegue
+confirmar de quem é a OS, ele não a mostra. Aqui: cliente sem vínculo ou papel desconhecido não acessa nada
+([technical-spec da `customer-ownership-check`](../features/identity/customer-ownership-check/technical-spec.md)).

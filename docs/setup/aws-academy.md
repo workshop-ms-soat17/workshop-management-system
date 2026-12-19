@@ -1,14 +1,15 @@
 # Ambiente AWS Academy (EKS + RDS + Terraform)
 
 Este guia leva a mesma imagem e os mesmos manifestos base do [ambiente local](local-kubernetes.md) para a AWS, dentro
-do **AWS Academy Learner Lab**. Desde a fase 3, a infraestrutura mora em dois repositórios próprios, e o Terraform
-roda nas pipelines deles (ADR-010):
+do **AWS Academy Learner Lab**. Desde a fase 3, a infraestrutura e a Lambda de login moram em repositórios próprios, e o
+Terraform roda nas pipelines deles (ADR-010):
 
 | Repositório | Cria |
 | --- | --- |
-| [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) | Rede (VPC, subnets, NAT), cluster EKS, node group e `metrics-server` |
-| [`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db) | RDS MySQL, namespace `workshop` e ConfigMap/Secret `workshop-db` |
+| [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) | Rede (VPC, subnets, NAT), cluster EKS, node group, `metrics-server` e o HTTP API (API Gateway) |
+| [`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db) | RDS MySQL, namespace `workshop`, ConfigMap/Secret `workshop-db` e a senha do leitor da Lambda |
 | Este repositório (`cd-aws.yml`) | A aplicação: Kustomize do overlay `k8s/overlays/aws` e smoke test |
+| [`workshop-auth-lambda`](https://github.com/workshop-ms-soat17/workshop-auth-lambda) | Login do cliente por CPF: Lambda e rota `POST /auth/customer` |
 
 A aplicação fica acessível por um load balancer liberado só para o seu IP. O desenho está na
 [visão geral da arquitetura, seção 4.2](../architecture/overview.md#42-aws-academy-eks--rds). A decisão de ter os dois
@@ -25,12 +26,16 @@ na [ADR-010](../adr/ADR-010-repositorios-e-ci-cd-da-fase-3.md).
 | --- | --- | --- | --- |
 | 0 | Credenciais da sessão | Secrets da Organization (e `~/.aws/credentials`, se for usar `kubectl` no PC) | — |
 | 1 | Bucket do state (uma vez por conta) | [`bootstrap/README.md`](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md) do `workshop-infra-k8s`, no CloudShell | < 1 min |
-| 2 | Criar rede e cluster | `workshop-infra-k8s` → **Actions → Terraform → Run workflow** (`apply`) | 15 a 20 min |
-| 3 | Criar o banco | `workshop-infra-db` → **Actions → Terraform → Run workflow** (`apply`) | ~6 min (RDS em 5m32s) |
+| 2 | Criar rede e cluster | `workshop-infra-k8s` → **Actions → Terraform → Run workflow** (`apply`) | ~16 min |
+| 3 | Criar o banco | `workshop-infra-db` → **Actions → Terraform → Run workflow** (`apply`) | ~7 min |
 | 4 | Implantar a aplicação | Este repositório → **Actions → CD AWS → Run workflow** | ~2 min |
+| 4b | Implantar a Lambda de login | `workshop-auth-lambda` → **Actions → Terraform → Run workflow** (`apply`) | ~5 min |
 | 5 | Verificar | `kubectl get pods,svc,hpa -n workshop` | — |
 | 6 | Usar | Postman, Swagger, Mailpit, teste de carga | — |
-| 7 | Destruir e conferir | `destroy` do `workshop-infra-db` e depois do `workshop-infra-k8s` | ~15 min |
+| 7 | Destruir e conferir | `destroy` do `workshop-auth-lambda`, do `workshop-infra-db` e do `workshop-infra-k8s`, nesta ordem | ~35 min |
+
+Tempos medidos em 2026-12-17. Subida ≈ 30 min e destroy ≈ 35 min: reserve pelo menos 2 h de sessão e comece a destruir
+com folga, antes de o lab expirar.
 
 ## Custo estimado
 
@@ -46,6 +51,7 @@ Estimativa apresentada antes do primeiro `apply` (us-east-1, preços sob demanda
 | 3 IPv4 públicos (NAT + LB) | A AWS cobra cada IPv4 público | 0,015 |
 | EBS (2 × 20 GiB dos nodes + 20 GiB do RDS) | Discos | 0,008 |
 | S3 (state) | Poucos KB | ~0 |
+| Lambda, HTTP API e SSM | Login por CPF; cobrança por uso, sem custo por hora | ~0 |
 | **Total ligado** | | **≈ 0,29** |
 
 Quando a sessão de 4 h expira, o lab **termina as instâncias EC2** (os nodes somem), mas control plane, NAT, load
@@ -91,9 +97,9 @@ efeito parcial.
 
 ## 1. Bucket do state
 
-O state dos dois repositórios de infra fica num bucket S3, com versionamento e trava por arquivo
+O state dos três repositórios com Terraform fica num bucket S3, com versionamento e trava por arquivo
 ([state remoto](../learning/glossario.md#state-remoto-backend-s3-e-use_lockfile)), cada um na sua chave
-(`infra-k8s/terraform.tfstate` e `infra-db/terraform.tfstate`). O bucket é criado **uma vez por conta do lab** pela
+(`infra-k8s/`, `infra-db/` e `auth-lambda/terraform.tfstate`). O bucket é criado **uma vez por conta do lab** pela
 AWS CLI, e não pelo Terraform, porque a SCP do lab nega uma leitura que o provider faz. O passo a passo e o motivo
 estão no [`bootstrap/README.md`](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md)
 do `workshop-infra-k8s`.
@@ -109,7 +115,7 @@ No repositório [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/wor
 Terraform → Run workflow**, branch `dev` (validação) ou `main`, `action` = `apply`. O merge de um PR na `main` faz o
 mesmo automaticamente.
 
-**Cria (17 recursos, tag `Stack = aws-cluster`):**
+**Cria (19 recursos, tag `Stack = aws-cluster`):**
 
 | Recurso | Detalhe |
 | --- | --- |
@@ -122,6 +128,7 @@ mesmo automaticamente.
 | Cluster EKS `workshop` | Kubernetes `1.35` (mesma versão do kind), endpoint público e privado, `upgrade_policy STANDARD`, acesso de admin para quem criou (access entry) |
 | Node group `workshop-nodes` | 2 × `t3.medium` fixos (os **pods** escalam pelo HPA; os nodes não), um por AZ, nas subnets privadas |
 | Add-on `metrics-server` | Fonte das métricas de CPU e memória do HPA |
+| HTTP API `workshop-hml` + stage `$default` | Entrada pública do login por CPF, com limite de 5 requisições por segundo (rajada de 10) |
 
 As zonas são escolhidas pelo **ID** (`use1-az1`, `use1-az2`), não pelo nome: a AWS embaralha os nomes por conta, e
 `use1-az3` não aceita EKS nem VPC Link ([nome x ID de zona](../learning/glossario.md#nome-x-id-de-zona-de-disponibilidade)).
@@ -145,7 +152,7 @@ Esta stack lê as saídas do cluster pelo state remoto
 nodes e endpoint do EKS. Por isso só funciona depois da etapa 2. Se for disparada antes, a pipeline para no início
 com "workshop-infra-k8s is not applied in this lab session", sem criar nada.
 
-**Cria (8 recursos, tag `Stack = aws-database`):**
+**Cria (10 recursos, tag `Stack = aws-database`):**
 
 | Recurso | Detalhe |
 | --- | --- |
@@ -155,7 +162,8 @@ com "workshop-infra-k8s is not applied in this lab session", sem criar nada.
 | RDS `workshop-mysql` | MySQL `8.4`, `db.t3.micro`, 20 GiB `gp3` criptografado, banco `workshop_hml`, sem acesso público, sem backup e sem snapshot final (ambiente descartável) |
 | Namespace `workshop` | Do Terraform, não do Kustomize: um `kubectl delete -k` nunca apaga o banco |
 | ConfigMap `workshop-db` | `DB_URL` com o endpoint do RDS e `sslMode=REQUIRED` (conexão criptografada) |
-| Secret `workshop-db` | `DB_USERNAME=workshop_user` e `DB_PASSWORD` |
+| Secret `workshop-db` | `DB_USERNAME=workshop_user`, `DB_PASSWORD` e `APP_CUSTOMER_AUTH_DB_READER_PASSWORD` |
+| Senha do leitor + parâmetro SSM | A mesma senha vai para o Secret (a app cria o usuário) e para o SSM (a Lambda a lê) |
 
 Os nomes `DB_URL`, `DB_USERNAME` e `DB_PASSWORD` são os mesmos do kind e do Docker Compose
 ([Configuração](configuration.md)). O banco se chama `workshop_hml` porque o projeto tem um ambiente único, o `hml`
@@ -222,6 +230,20 @@ kubectl rollout status deployment/workshop-app -n workshop --timeout=300s
 O load balancer **não** é do Terraform: é a AWS que o cria quando o Kubernetes recebe um Service `LoadBalancer`. Isso
 importa no destroy.
 
+### 4b. Lambda de login por CPF
+
+Só depois do `CD AWS`: é a aplicação que cria, no primeiro start, a view e o usuário somente-leitura usados pela
+Lambda. No [`workshop-auth-lambda`](https://github.com/workshop-ms-soat17/workshop-auth-lambda): **Actions → Terraform
+→ Run workflow**, `action` = `apply`.
+
+- O environment `hml` daquele repositório precisa do secret `CUSTOMER_AUTH_JWT_SECRET`, com o **mesmo valor** do
+  `APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET` daqui. Com valores diferentes, o login responde `200` e a aplicação recusa o
+  token com `401`.
+- O `apply` termina com um smoke test que espera `401` para um CPF válido e não cadastrado: a resposta só sai depois de
+  consultar o banco. `503` indica que a aplicação ainda não foi implantada.
+- O resumo da execução mostra a URL da rota. Teste pelo Postman:
+  [Login do cliente por CPF](../api/manual-testing.md#login-do-cliente-por-cpf-somente-aws).
+
 ## 5. Verificar
 
 ```powershell
@@ -266,16 +288,21 @@ balancer, que distribui entre todos os pods prontos.
 
 ## 7. Destruir
 
-A ordem importa: **aplicação e banco → cluster**.
+A ordem importa: **Lambda → aplicação e banco → cluster**.
 
-1. No `workshop-infra-db`: **Actions → Terraform → Run workflow**, `action` = `destroy`, `confirm` = `hml`. Ele apaga
+1. No `workshop-auth-lambda`: **Actions → Terraform → Run workflow**, `action` = `destroy`, `confirm` = `hml`. Leva
+   ~20 min, quase tudo esperando a AWS liberar a interface de rede (ENI) da função. Não cancele: é normal.
+2. No `workshop-infra-db`: **Actions → Terraform → Run workflow**, `action` = `destroy`, `confirm` = `hml`. Ele apaga
    o namespace `workshop` e, com ele, a aplicação e o Service que criou o load balancer. O Kubernetes só termina de
-   apagar o namespace depois que a AWS remove o load balancer. Em seguida, o RDS é apagado.
-2. No `workshop-infra-k8s`: o mesmo, com `action` = `destroy` e `confirm` = `hml`. A pipeline **recusa** o destroy
+   apagar o namespace depois que a AWS remove o load balancer. Em seguida, o RDS é apagado. A pipeline
+   **recusa** o destroy enquanto a Lambda existir.
+3. No `workshop-infra-k8s`: o mesmo, com `action` = `destroy` e `confirm` = `hml`. A pipeline **recusa** o destroy
    se o `workshop-infra-db` ainda tiver recursos ou se ainda houver um load balancer na VPC.
 
 Por que essa ordem ([recurso órfão](../learning/glossario.md#ordem-de-destroy-e-recurso-órfão)):
 
+- A Lambda tem uma regra no security group do RDS e uma ENI nas subnets privadas. Enquanto existirem, o security group
+  e a VPC não podem ser apagados.
 - O load balancer é da AWS, criado pelo Kubernetes. Se o cluster sair antes, ninguém o apaga: ele continua cobrando
   e impede a remoção das subnets e da VPC (`DependencyViolation`).
 - A stack do banco usa o cluster para apagar o namespace e os objetos dentro dele. Destruída depois do cluster, ela
@@ -290,6 +317,10 @@ aws ec2 describe-nat-gateways --filter Name=state,Values=available,pending --que
 aws ec2 describe-addresses --query "Addresses[].AllocationId"
 aws ec2 describe-instances --filters Name=instance-state-name,Values=running,pending --query "Reservations[].Instances[].InstanceId"
 aws elb describe-load-balancers --query "LoadBalancerDescriptions[].DNSName"
+aws lambda list-functions --query "Functions[?starts_with(FunctionName, 'workshop')].FunctionName"
+aws apigatewayv2 get-apis --query "Items[].Name"
+aws ec2 describe-network-interfaces --query "NetworkInterfaces[].NetworkInterfaceId"
+aws ssm describe-parameters --query "Parameters[?starts_with(Name, '/workshop')].Name"
 ```
 
 `aws eks list-clusters` responde `{"clusters": []}`. O bucket do state continua, de propósito (custa centavos);
@@ -305,6 +336,9 @@ remova-o só quando não for mais usar a AWS, como descrito no
 | "Organization variable TF_STATE_BUCKET is not set" | Etapa 1 não registrou a variable | Etapa 1 |
 | "workshop-infra-k8s is not applied in this lab session" | Banco disparado antes do cluster | Etapa 2, depois a etapa 3 |
 | `CD AWS` falha em "ConfigMap workshop-db not found" | Banco não aplicado | Etapa 3 |
+| `apply` da Lambda falha no smoke test com `503` | `CD AWS` ainda não rodou nesta sessão | Etapa 4, depois a 4b |
+| Destroy da Lambda parado por vários minutos | A AWS libera a ENI devagar (~20 min) | Esperar; se falhar, rodar o `destroy` de novo |
+| "workshop-auth-lambda still has resources" | Destroy do banco antes da Lambda | Etapa 7, passo 1 |
 | `Error acquiring the state lock` | Uma execução cancelada deixou o lock | `force-unlock`, no README do repositório de infra |
 | `AccessDenied` no terminal da página do lab | Esse terminal usa uma role que nega tudo | Use o PC ou o CloudShell do console |
 | `kubectl apply -k` falha com `allowed-cidr.yaml` inexistente | Arquivo do IP não criado (fail-safe) | Etapa 4, `allowed-cidr.yaml` |

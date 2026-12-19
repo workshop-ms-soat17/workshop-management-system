@@ -32,6 +32,9 @@ restante do roteiro. `baseUrl` deve conter apenas a origem, sem `/api`: para a e
 | --- | --- |
 | `baseUrl` | `http://localhost:8080` no Docker Compose e no kind; na AWS, o hostname do load balancer (ver [Outros ambientes](#outros-ambientes-kind-e-aws)). |
 | `authToken` | Preenchida automaticamente pelo passo 0 (`Login (bootstrap admin)`); as demais requisições a usam via `Authorization: Bearer {{authToken}}`. |
+| `authBaseUrl` | Só na AWS: URL do HTTP API, sem caminho e sem barra no final. Usada pelo [login do cliente por CPF](#login-do-cliente-por-cpf-somente-aws). |
+| `cpf` | CPF enviado no login do cliente. O padrão, `{{customerTaxId}}`, acompanha o CPF gerado por `Create customer`. |
+| `customerToken` | Preenchida por `Sign in customer by CPF`; usada só pelas requests da mesma pasta, sem substituir `authToken`. |
 | `customerId`, `vehicleId`, `technicianId`, `stockItemId`, `serviceOrderId`, `executionId`, `serviceExecutionId`, `diagnosisId` e `estimateId` | A coleção as atualiza automaticamente quando a respectiva requisição de criação/diagnóstico obtém sucesso. |
 | `stockReservationId` | É preenchida pelo script de `Retry stock reservation` quando houver `reservationId`; se a reserva já ocorreu na decisão, copie `executions[0].stockReservationId` da resposta da decisão para consultar ou consumir a reserva. |
 | `purchaseDemandId` | Variável para testes manuais isolados de Purchase Order. |
@@ -440,6 +443,49 @@ curl -i -X POST "http://localhost:8080/api/service-orders/<serviceOrderId>/exter
   -H "X-Estimate-Gateway-Signature: $SIG" \
   --data-raw "$BODY"
 ```
+
+## Login do cliente por CPF (somente AWS)
+
+`POST /auth/customer` troca o CPF de um cliente ativo por um JWT de papel `CUSTOMER`, válido por 15 minutos
+(`docs/features/identity/customer-cpf-authentication/`). Quem responde é uma Lambda atrás do HTTP API Gateway, não a
+aplicação: por isso a rota **não existe** no Docker Compose nem no kind, e o Swagger da aplicação não a mostra.
+
+Pré-requisitos:
+
+- Ambiente AWS no ar, na ordem `workshop-infra-k8s` → `workshop-infra-db` → `CD AWS` → `workshop-auth-lambda`
+  ([Ambiente AWS Academy](../setup/aws-academy.md)).
+- Environment `AWS` do Postman com `baseUrl` (aplicação) e `authBaseUrl` (HTTP API). O resumo do `apply` do
+  `workshop-auth-lambda` mostra a URL da rota: copie só a origem, sem `/auth/customer`. Outra forma, no CloudShell:
+
+  ```bash
+  aws apigatewayv2 get-apis --query "Items[?Name=='workshop-hml'].ApiEndpoint | [0]" --output text
+  ```
+
+- Passos 0 a 9 da [sequência executável](#sequência-executável), para existirem cliente, OS e orçamento. `cpf` já aponta
+  para o CPF gerado por `Create customer`. Nunca use o CPF de uma pessoa real.
+
+Em `Isolated / Customer sign-in by CPF (AWS only)`, envie nesta ordem:
+
+| # | Request | Resultado esperado |
+| --- | --- | --- |
+| 1 | `Sign in customer by CPF` | `200` com `token`, `role = CUSTOMER` e `expiresAt`; grava `customerToken`. |
+| 2 | `Sign in with invalid CPF (expect 400)` | `400 INVALID_CPF`: recusado antes de consultar o banco. |
+| 3 | `Sign in with unknown CPF (expect 401)` | `401 CUSTOMER_AUTHENTICATION_FAILED`. |
+| 4 | `Get service order status as customer` | `200`: a aplicação aceita o token emitido pela Lambda. |
+| 5 | `Get estimate as customer` | `200` com o orçamento gerado no roteiro. |
+| 6 | `List customers as customer (expect 403)` | `403`: token válido, papel sem permissão. |
+
+Para conferir o cliente inativo, envie `Isolated / Archive customer` **por último** e repita a request 1: ela passa a
+responder `401` com o mesmo corpo da request 3 (o teste da request 1, que espera `200`, fica vermelho de propósito).
+
+Se o resultado for diferente:
+
+| Sintoma | Causa provável |
+| --- | --- |
+| `503 AUTHENTICATION_UNAVAILABLE` | Banco ou SSM indisponível, ou o `CD AWS` ainda não criou a view e o usuário somente-leitura. |
+| `429` | Limite da rota (5 requisições por segundo, rajada de 10, somando todos os clientes): espere e repita. |
+| `404` com `{"message":"Not Found"}` | `authBaseUrl` com caminho ou barra no final, ou a Lambda não foi aplicada. |
+| `200` na request 1 e `401` nas requests 4 a 6 | Token vencido, ou segredos diferentes nos environments `hml` da aplicação e da Lambda. |
 
 ## Fluxo executável de Purchase Order
 
