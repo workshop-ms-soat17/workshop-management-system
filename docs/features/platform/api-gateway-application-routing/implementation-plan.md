@@ -70,7 +70,7 @@ Commit sugerido: `feat(platform): route the application through the http api and
 - [x] `build-image.yml` reutilizável, usado pelo `cd.yml` sem mudar o comportamento dele.
 - [x] `cd-aws.yml`: gatilho na `main`, `preflight`, build, deploy e smoke test pelo Gateway.
 - [x] Remoção dos passos de liberação de IP.
-- [ ] Leitura do `cd-aws.yml` pelo Santiago.
+- [x] Leitura do `cd-aws.yml` pelo Santiago.
 
 Verificação: leitura do workflow pelo Santiago; CD da `dev` verde depois do merge (prova o workflow reutilizável).
 
@@ -88,7 +88,7 @@ Commit sugerido: `docs(platform): document the api gateway entry point`
 
 ### CP7 — Segredo e PRs para a `dev`
 
-- [ ] Santiago cria `APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD` no environment `hml` da app (16 a 72 letras e números).
+- [x] Santiago cria `APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD` no environment `hml` da app (16 a 72 letras e números).
 - [ ] PRs dos três repositórios para a `dev`, com checks verdes.
 - [ ] Remover o secret `AWS_ALLOWED_CIDR` depois do merge.
 
