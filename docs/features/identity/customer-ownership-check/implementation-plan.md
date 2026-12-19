@@ -85,12 +85,12 @@ Commit sugerido: `test(identity): cover customer ownership in the postman e2e fl
 
 ### CP5 — Documentação, segurança e PR
 
-- [ ] Adendos datados: matriz da `jwt-authentication` e segurança da `service-catalog-management`.
-- [ ] Tabela de segurança abaixo preenchida, com status por item.
-- [ ] Atualizar as linhas "Posse do `CUSTOMER`" e "Permissão no catálogo de serviços" na
+- [x] Adendos datados: matriz da `jwt-authentication` e segurança da `service-catalog-management`.
+- [x] Tabela de segurança abaixo preenchida, com status por item.
+- [x] Atualizar as linhas "Posse do `CUSTOMER`" e "Permissão no catálogo de serviços" na
       `customer-cpf-authentication`.
-- [ ] `./mvnw verify` final, com cobertura de no mínimo 80%.
-- [ ] Descrição do PR para a `dev`.
+- [x] `./mvnw verify` final, com cobertura de no mínimo 80%.
+- [x] Descrição do PR para a `dev`.
 
 Commit sugerido: `docs(identity): record customer ownership check evidence`
 
@@ -105,18 +105,23 @@ Feito na subida prevista para 22/12, com o código já na `dev`.
 
 ## Revisão de segurança
 
-Preenchida no CP5.
+Feita em 2026-12-18.
 
-| Item | O que conferir | Status |
-|---|---|---|
-| Validação de entrada e *mass assignment* | Nenhum parâmetro permite informar o cliente da chamada | Pendente |
-| Autenticação e autorização | Matriz do catálogo; posse nas três operações; falha fechada | Pendente |
-| Exposição de dados | `404` de recurso alheio igual ao de inexistente | Pendente |
-| Segredos e logs | Nenhum segredo ou log novo | Pendente |
-| SQL, persistência e migrations | N/A: nenhuma mudança de schema ou de consulta | N/A |
-| Respostas de erro | Mesmos códigos; sem detalhe interno | Pendente |
-| Dependências novas | N/A: nenhuma | N/A |
-| Abuso dos endpoints | Troca de ID, decisão de orçamento alheio, conta sem vínculo | Pendente |
+| Item | Achado | Mitigação e evidência | Status |
+|---|---|---|---|
+| Validação de entrada e *mass assignment* | O cliente da chamada não pode ser informado na requisição | Vem só do token assinado; nenhum DTO mudou | Resolvido (CP3) |
+| Permissão por papel | Catálogo aceitava escrita de qualquer papel (alto, pré-existente) | Escrita só para `MANAGER` e `ADMIN`; matriz de papéis testada | Resolvido (CP1) |
+| Posse do recurso (IDOR) | `CUSTOMER` lia e decidia recurso alheio (alto, pré-existente) | `AccessScope` obrigatório nos três casos de uso; falha fechada | Resolvido (CP2, CP3) |
+| Outras rotas abertas | Regra geral aceita qualquer papel em rota sem regra própria | Varredura local das 63 operações do OpenAPI com token `CUSTOMER`: só as 5 previstas e o login passam pela autorização; as outras 57 respondem `403`. Sem token, só o login | Resolvido; negar por padrão fica como evolução |
+| Exposição de dados | `404` de linha errada confirmava a existência de Estimate alheio | Mesma exceção, na mesma linha; corpos comparados em teste | Resolvido (CP3) |
+| Resposta da decisão | Devolve ao dono a Service Order completa, com IDs internos de técnico e reserva (pré-existente) | Só o dono recebe; sem dado de terceiros além de UUIDs | Aceito (baixo) |
+| Diferença de tempo | Recurso alheio e inexistente podem variar em milissegundos | IDs são UUIDs aleatórios, inviáveis de enumerar | Aceito (baixo) |
+| Segredos e logs | Nenhum novo | Senhas das contas de teste do Postman são geradas a cada execução | Resolvido (CP4) |
+| SQL, persistência e migrations | Nenhuma mudança de schema ou consulta | — | N/A |
+| Dependências novas | Nenhuma | — | N/A |
+| Abuso dos endpoints | Troca de ID, decisão alheia e conta sem vínculo | Testes HTTP e pasta `Customer ownership` | Resolvido (CP3, CP4) |
+
+Nenhum achado crítico ou alto em aberto no código. Falta confirmar na AWS (CP6).
 
 ## Evidências de verificação
 
@@ -153,6 +158,13 @@ Preenchidas ao fim de cada checkpoint, com comandos e saídas resumidas.
 - `Decide estimate lines` respondeu `200` logo depois: a decisão do outro cliente não teve efeito.
 - O primeiro `docker compose up` falhou porque o MySQL estava se atualizando de 8.4.11 para 8.4.13 e passou do limite
   do healthcheck. Repetir o comando resolveu.
+
+### CP5 (2026-12-18)
+
+- `./mvnw clean verify`: 994 testes, 0 falhas; cobertura de linhas de 95,38%.
+- Varredura das 63 operações do OpenAPI contra a aplicação local, com token `CUSTOMER` e sem token: resultado na tabela
+  acima.
+- Links relativos dos documentos alterados conferidos, sem quebra.
 
 ## Rollback ou recuperação
 

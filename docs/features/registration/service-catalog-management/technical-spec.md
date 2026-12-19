@@ -143,6 +143,9 @@ continuam uma `ServiceExecution` existente não executam novo lookup e preservam
 - JWT é obrigatório no estado integrado em `dev`.
 - `/api/catalog-services/**` não possui matcher específico e usa `anyRequest().authenticated()`.
 - Uma futura restrição a `MANAGER`/`ADMIN` exige decisão funcional e atualização coordenada da matriz JWT e dos testes.
+- **Adendo de 2026-12-18:** os dois itens acima foram substituídos pela feature
+  [`customer-ownership-check`](../../identity/customer-ownership-check/technical-spec.md): `GET` aberto a qualquer papel autenticado; demais
+  métodos só para `MANAGER` e `ADMIN`.
 - DTOs fechados, validação no boundary e invariantes de domínio mitigam mass assignment e payload abusivo.
 - O catálogo não contém dados pessoais, secrets ou credenciais e não adiciona dependência externa.
 - Locks são locais ao banco, adquiridos em ordem estável no diagnóstico e limitados à transação.

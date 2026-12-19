@@ -175,7 +175,7 @@ HS256 e ler um parâmetro do SSM. Qualquer linguagem resolve isso. A escolha é 
 | Risco | Severidade | Mitigação |
 |---|---|---|
 | **Login só por CPF, sem senha:** CPF não é segredo (aparece em nota fiscal, cadastro etc.); quem souber o CPF entra como o cliente | Alta | Token curto (ex.: 15 min) e só papel `CUSTOMER`; *throttling* no Gateway; resposta 401 idêntica para "não existe" e "inativo"; registrar como **limitação aceita pelo enunciado**, com evolução sugerida (código de uso único por e-mail/SMS) |
-| **`CUSTOMER` sem checagem de posse** (pré-existente): qualquer cliente lê ou decide orçamento de outro | Alta (agravada pelo login por CPF) | Fora do escopo desta RFC, mas **deve** ser tratada antes da entrega: checar `linkedDomainId` contra o dono da OS/orçamento. Abrir item no backlog/spec do passo 4 |
+| **`CUSTOMER` sem checagem de posse** (pré-existente): qualquer cliente lê ou decide orçamento de outro | Alta (agravada pelo login por CPF) | Fora do escopo desta RFC, mas **deve** ser tratada antes da entrega: checar `linkedDomainId` contra o dono da OS/orçamento. Abrir item no backlog/spec do passo 4. **Tratado em 2026-12-18** na feature [`customer-ownership-check`](../features/identity/customer-ownership-check/technical-spec.md) |
 | Enumeração de CPFs por força bruta | Média | Throttling por rota no HTTP API; mesma resposta para não encontrado/inativo; log sem o CPF completo |
 | Vazamento do segredo de assinatura | Alta | Um segredo por emissor (Questão 4); segredos no SSM `SecureString` e em Secret do K8s, nunca no repositório nem em log |
 | CPF em log | Média | Logar apenas os últimos dígitos ou um hash; nunca o corpo da requisição |

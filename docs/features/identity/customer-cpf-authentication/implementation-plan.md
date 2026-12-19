@@ -312,8 +312,8 @@ ainda não rodaram: ficam para a próxima subida do lab, junto com a leitura de 
 | Validação de entrada | CPF de origem externa | Formato e dígitos verificadores antes de qualquer consulta; só o campo `cpf` é lido do corpo | Resolvido (CP6: testes; CP9: `400` na AWS) |
 | Autenticação | Login só por CPF, que não é segredo | Token de 15 min, só `CUSTOMER`, throttling, `401` idêntico | Aceito (limitação do enunciado, RFC-004) |
 | Forja de token | Segredo da Lambda vazado | `kid` + segredo por emissor: só forja `CUSTOMER`; a app não sobe com segredos iguais; rotação no README da Lambda | Resolvido (CP2: token da Lambda com `ADMIN` = `401`) |
-| Posse do `CUSTOMER` | Cliente com o ID de uma OS ou de um orçamento alheio lê e decide (pré-existente, agravado pelo login por CPF) | Feature `customer-ownership-check`, obrigatória antes da entrega | **Aberto** (fora desta feature) |
-| Permissão no catálogo de serviços | `/api/catalog-services/**` não tem regra própria e aceita qualquer papel: um token `CUSTOMER` cria, altera preço e arquiva serviços (pré-existente, agravado; provado em 2026-12-18: `201`, `200`, `204`) | Restringir a escrita a `MANAGER`/`ADMIN`, com teste na matriz, na feature `customer-ownership-check` (escopo decidido por Santiago em 2026-12-18) | **Aberto (alto)**: aguarda a `customer-ownership-check` |
+| Posse do `CUSTOMER` | Cliente com o ID de uma OS ou de um orçamento alheio lê e decide (pré-existente, agravado pelo login por CPF) | Feature `customer-ownership-check`, obrigatória antes da entrega | Resolvido no código (2026-12-18, CP3 da `customer-ownership-check`); falta confirmar na AWS |
+| Permissão no catálogo de serviços | `/api/catalog-services/**` não tem regra própria e aceita qualquer papel: um token `CUSTOMER` cria, altera preço e arquiva serviços (pré-existente, agravado; provado em 2026-12-18: `201`, `200`, `204`) | Restringir a escrita a `MANAGER`/`ADMIN`, com teste na matriz, na feature `customer-ownership-check` (escopo decidido por Santiago em 2026-12-18) | Resolvido no código (2026-12-18, CP1 da `customer-ownership-check`); falta confirmar na AWS |
 | Exposição de dados | Lambda lê o cadastro | View com 3 colunas; leitor só com `SELECT` na view | Resolvido (CP9: `customers` e `user_accounts` negados) |
 | Segredos e logs da Lambda | Segredo do emissor, senha do leitor, CPF, token | SSM `SecureString`; variáveis só com nomes de parâmetros; log com 2 dígitos do CPF | Resolvido (CP9: 128 mensagens conferidas) |
 | Logs públicos das pipelines | Número da conta, ARN, e-mail, IP, segredos | `add-mask`, `sed` no artefato do plano, secrets do environment | Resolvido (2026-12-18): logs completos dos 3 `apply` e do CD AWS de 2026-12-17 varridos; ARNs mascarados; nenhum número de conta, e-mail, IP público, chave ou token. Aparecem endpoints de recursos já destruídos e a senha de bootstrap, já pública no repositório |
@@ -323,8 +323,8 @@ ainda não rodaram: ficam para a próxima subida do lab, junto com a leitura de 
 | Dependências novas | `PyMySQL` 1.2.4, `PyJWT` 2.15.1 (as de teste não vão no pacote) | Versões fixadas; nenhuma vulnerabilidade conhecida no PyPI em 2026-12-18; scan no CI fica como evolução | Resolvido |
 | Abuso do endpoint | Enumeração e força bruta | `401` idêntico; throttling (CP9: 56 de 80 com `429`). O limite soma todos os clientes: um abusador pode causar `429` aos demais; por IP exigiria WAF, que o HTTP API não aceita | Aceito (médio) |
 
-**Conclusão parcial (2026-12-18):** a feature não pode ser marcada `Implemented` enquanto houver achado alto aberto
-(`AGENTS.md`, "Security review").
+**Conclusão parcial (2026-12-18):** os dois achados altos foram resolvidos no código pela `customer-ownership-check`. A
+feature só passa a `Implemented` depois do merge e do ensaio na AWS (CP6 daquela feature).
 
 ## Evidências de verificação
 

@@ -36,6 +36,8 @@ flowchart LR
 - **Autenticação:** usuários internos usam JWT com papéis (`MANAGER`, `ADMIN`, `TECHNICIAN`, `CUSTOMER`), conforme a
   [ADR-003](../adr/ADR-003-authentication-strategy.md). Sistemas externos assinam a requisição com HMAC, conforme a
   [ADR-007](../adr/ADR-007-external-gateway-hmac-authentication.md).
+- **Posse do cliente:** um `CUSTOMER` só acessa as próprias OS e orçamentos; o recurso de outro cliente responde `404`,
+  conforme a [`customer-ownership-check`](../features/identity/customer-ownership-check/technical-spec.md).
 - **Acompanhamento da OS:** é feito por consulta (polling) ao endpoint de status, sem WebSocket, conforme a
   [ADR-002](../adr/ADR-002-realtime-updates-strategy.md).
 
