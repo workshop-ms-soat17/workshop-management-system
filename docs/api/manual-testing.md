@@ -35,6 +35,8 @@ restante do roteiro. `baseUrl` deve conter apenas a origem, sem `/api`: para a e
 | `authBaseUrl` | Só na AWS: URL do HTTP API, sem caminho e sem barra no final. Usada pelo [login do cliente por CPF](#login-do-cliente-por-cpf-somente-aws). |
 | `cpf` | CPF enviado no login do cliente. O padrão, `{{customerTaxId}}`, acompanha o CPF gerado por `Create customer`. |
 | `customerToken` | Preenchida por `Sign in customer by CPF`; usada só pelas requests da mesma pasta, sem substituir `authToken`. |
+| `ownerCustomerUsername`, `otherCustomerUsername`, `otherCustomerId` e `customerAccountPassword` | Geradas a cada execução pela pasta [`Customer ownership`](#posse-do-cliente). |
+| `ownerCustomerToken` e `otherCustomerToken` | Preenchidas pelos logins da mesma pasta, sem substituir `authToken`. Valem 1 hora. |
 | `customerId`, `vehicleId`, `technicianId`, `stockItemId`, `serviceOrderId`, `executionId`, `serviceExecutionId`, `diagnosisId` e `estimateId` | A coleção as atualiza automaticamente quando a respectiva requisição de criação/diagnóstico obtém sucesso. |
 | `stockReservationId` | É preenchida pelo script de `Retry stock reservation` quando houver `reservationId`; se a reserva já ocorreu na decisão, copie `executions[0].stockReservationId` da resposta da decisão para consultar ou consumir a reserva. |
 | `purchaseDemandId` | Variável para testes manuais isolados de Purchase Order. |
@@ -253,6 +255,9 @@ Na AWS:
    Consulte `/status` mais uma vez: com o orçamento enviado e a linha ainda sem decisão, espere `status`
    `AWAITING_APPROVAL` e `statusLabel` `AGUARDANDO_APROVACAO`.
 
+   Opcional, antes do passo 10: execute a pasta `Customer ownership` para conferir que só o dono acessa a OS e o
+   orçamento ([Posse do cliente](#posse-do-cliente)).
+
 10. Decida todas as linhas consultadas em `Decide estimate lines`:
 
     ```http
@@ -443,6 +448,33 @@ curl -i -X POST "http://localhost:8080/api/service-orders/<serviceOrderId>/exter
   -H "X-Estimate-Gateway-Signature: $SIG" \
   --data-raw "$BODY"
 ```
+
+## Posse do cliente
+
+Um usuário `CUSTOMER` só vê e decide o que é dele. O recurso de outro cliente responde como se não existisse. A pasta
+`Estimates / Customer ownership` prova isso em qualquer ambiente, sem depender da Lambda: ela cria duas contas, uma
+vinculada ao cliente do roteiro e outra a um ID aleatório.
+
+**Pré-requisitos:** passos 0 a 9 da [sequência executável](#sequência-executável), com `customerId`, `serviceOrderId`,
+`estimateId`, `executionId` e `catalogServiceId` preenchidas, e o orçamento ainda sem decisão. Envie as requisições na
+ordem, ou execute a pasta inteira.
+
+| # | Requisição | Esperado |
+| --- | --- | --- |
+| 1 e 2 | `Create owner customer account` e `Create other customer account` | `201` |
+| 3 e 4 | `Sign in as owner customer` e `Sign in as other customer` | `200`; gravam os dois tokens |
+| 5 | `Get service order status as owner` | `200` |
+| 6 | `Get estimate as owner` | `200` |
+| 7 | `Get service order status as other customer` | `404`, `ServiceOrder not found: <id>` |
+| 8 | `Get estimate as other customer` | `404`, `Estimate not found: <id>` |
+| 9 | `Decide estimate lines as other customer` | `404`, `Estimate not found: <id>` |
+| 10 | `Update catalog service base price as owner customer` | `403` |
+| 11 | `Create catalog service as other customer` | `403` |
+
+Depois, o passo 10 do roteiro (`Decide estimate lines`) precisa responder `200`. Se a requisição 9 tivesse decidido a
+linha, ele responderia `409`.
+
+A conta de demonstração `customer.dev` é vinculada a um ID aleatório: ela recebe `404` nessas rotas.
 
 ## Login do cliente por CPF (somente AWS)
 

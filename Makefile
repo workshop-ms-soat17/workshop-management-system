@@ -159,6 +159,7 @@ E2E_STEPS := \
 	"Get service order status" \
 	"Generate estimate" \
 	"Get estimate" \
+	"Customer ownership" \
 	"Decide estimate lines" \
 	"Get service order status" \
 	"Assign technician" \

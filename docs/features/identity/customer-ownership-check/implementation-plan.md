@@ -71,13 +71,13 @@ Commit sugerido: `feat(servicelifecycle): enforce customer ownership on service 
 
 ### CP4 — Postman e teste ponta a ponta local
 
-- [ ] Pasta `Customer ownership` no Postman: criar as duas contas `CUSTOMER`, fazer os dois logins, consultar como dono
+- [x] Pasta `Customer ownership` no Postman: criar as duas contas `CUSTOMER`, fazer os dois logins, consultar como dono
       (`200`), receber `404` nas três operações como outro cliente e `403` na escrita do catálogo.
-- [ ] Usernames gerados a cada execução, para poder repetir no mesmo banco.
-- [ ] Incluir a pasta no `E2E_STEPS` do `Makefile` **antes** de `Decide estimate lines`: se a decisão do outro cliente
+- [x] Usernames gerados a cada execução, para poder repetir no mesmo banco.
+- [x] Incluir a pasta no `E2E_STEPS` do `Makefile` **antes** de `Decide estimate lines`: se a decisão do outro cliente
       tivesse efeito, o passo seguinte falharia.
-- [ ] `docs/api/manual-testing.md`: pré-requisitos, ordem, variáveis e resultados esperados.
-- [ ] Rodar o fluxo completo contra a aplicação real no Docker.
+- [x] `docs/api/manual-testing.md`: pré-requisitos, ordem, variáveis e resultados esperados.
+- [x] Rodar o fluxo completo contra a aplicação real no Docker.
 
 Verificação: `docker compose up -d --build` e os passos do `make e2e`
 
@@ -144,6 +144,15 @@ Preenchidas ao fim de cada checkpoint, com comandos e saídas resumidas.
   estimate ...`, o que confirmava a existência do Estimate alheio.
 - **Assinatura obrigatória (D2):** as chamadas antigas, sem `AccessScope`, deixaram de compilar.
 - **Depois:** `./mvnw verify` com 994 testes, 0 falhas; cobertura de linhas de 95,38%.
+
+### CP4 (2026-12-18)
+
+- Aplicação real no Docker Compose, com MySQL 8.4 e imagem reconstruída. Os 28 passos do `E2E_STEPS` rodaram pelo
+  Newman, um a um e na mesma ordem (o `make` não existe no Windows usado): todos verdes.
+- Pasta `Customer ownership`: 11 requests, 20 de 20 asserções; repetida no mesmo banco com o mesmo resultado.
+- `Decide estimate lines` respondeu `200` logo depois: a decisão do outro cliente não teve efeito.
+- O primeiro `docker compose up` falhou porque o MySQL estava se atualizando de 8.4.11 para 8.4.13 e passou do limite
+  do healthcheck. Repetir o comando resolveu.
 
 ## Rollback ou recuperação
 

@@ -1366,3 +1366,10 @@ esperava `403`, e só então a regra foi criada
 Estragar o código de propósito e conferir se algum teste falha; depois, desfazer. Se nenhum falha, o teste não protege
 nada. Analogia: soltar um parafuso para ver se a inspeção percebe. Aqui foi feito à mão no `AccessScope`
 ([CP2](../features/identity/customer-ownership-check/implementation-plan.md)); ferramentas como o PIT automatizam.
+
+### HMAC e ataque de repetição (*replay*)
+
+Assinatura calculada com a mensagem e um segredo que só os dois lados têm. Prova quem enviou e que nada mudou no caminho;
+não esconde o conteúdo. Analogia: o carimbo que só a oficina e o parceiro possuem. A hora entra na assinatura e vale 5
+minutos, para que uma mensagem copiada não seja reenviada depois (*replay*). Aqui: o gateway externo que decide orçamentos
+([ADR-007](../adr/ADR-007-external-gateway-hmac-authentication.md)).
