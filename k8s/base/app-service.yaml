@@ -1,5 +1,5 @@
-# Stable address for every app pod. ClusterIP here; the local overlay switches to NodePort and the AWS overlay to
-# LoadBalancer.
+# Stable address for every app pod. ClusterIP here; both overlays switch to NodePort: kind maps it to
+# localhost, and in AWS it is the target of the internal load balancer.
 apiVersion: v1
 kind: Service
 metadata:

@@ -1319,6 +1319,12 @@ casos, mas num deles vai até o arquivo
 o `destroy` dizia "segredo removido" até com credencial vencida. O certo é tolerar só o erro esperado
 (`ParameterNotFound`) e falhar no resto. Analogia: marcar "peça devolvida" na ficha sem conferir a prateleira.
 
+### Teste de carga de dentro do cluster
+Um pod temporário do k6 chama o Service direto, sem passar pelo API Gateway. Pela porta da frente, o limite de
+requisições responderia `429` e a aplicação nunca sentiria a carga. Na oficina: para testar quantos carros os mecânicos
+aguentam, colocam-se carros direto no pátio, porque a recepção só deixa entrar alguns por minuto. Usado em
+[load-testing-hpa.md](../operations/load-testing-hpa.md#na-aws).
+
 ### Smoke test que espera um erro (`401`)
 
 O sucesso de um teste pode ser uma resposta de erro, se ela só existir quando tudo funcionou. O `401` da Lambda sai
@@ -1373,3 +1379,47 @@ Assinatura calculada com a mensagem e um segredo que só os dois lados têm. Pro
 não esconde o conteúdo. Analogia: o carimbo que só a oficina e o parceiro possuem. A hora entra na assinatura e vale 5
 minutos, para que uma mensagem copiada não seja reenviada depois (*replay*). Aqui: o gateway externo que decide orçamentos
 ([ADR-007](../adr/ADR-007-external-gateway-hmac-authentication.md)).
+
+### Entrada única e lista de rotas publicadas
+
+Todo acesso externo passa por um só ponto, e ele só encaminha os caminhos listados; o resto recebe `404` ali mesmo.
+Analogia: a oficina fecha a porta lateral, e a recepção só leva o visitante aos setores da lista. Só vale se a porta
+lateral fechar de verdade, por isso a app perde o endereço público. Aqui:
+[`api-gateway-application-routing`](../features/platform/api-gateway-application-routing/functional-spec.md).
+
+### Log de acesso
+
+Uma linha por requisição, escrita por quem a recebe: quando, qual rota, resposta e duração. Analogia: o caderno da
+portaria, que anota quem passou, mas não o conteúdo da pasta. Parâmetros da URL ficam fora porque podem levar dado
+pessoal (a busca de cliente usa `?document=<CPF>`). Aqui: regras de registro da
+[`api-gateway-application-routing`](../features/platform/api-gateway-application-routing/functional-spec.md).
+
+### Target group
+
+Lista de destinos de um load balancer, com a verificação de saúde de cada um. Analogia: a escala de atendentes da
+recepção; quem não responde à chamada sai da fila. Aqui: os nodes na porta `30080`, atrás do NLB
+([technical-spec](../features/platform/api-gateway-application-routing/technical-spec.md)).
+
+### Security groups encadeados
+
+Regra que libera o acesso por **origem** (outro security group), não por IP: VPC Link → NLB → nodes. Analogia: cada porta
+só abre para o crachá do setor anterior. Se um IP muda, a regra continua valendo
+([technical-spec](../features/platform/api-gateway-application-routing/technical-spec.md)).
+
+### Workflow reutilizável (`workflow_call`)
+
+Workflow do GitHub Actions chamado por outros, como uma função. Analogia: uma ficha de revisão padrão usada por duas
+equipes. Aqui: testar e gerar a imagem, usado pelo `cd.yml` e pelo `cd-aws.yml`
+([technical-spec](../features/platform/api-gateway-application-routing/technical-spec.md)).
+
+### `ApplicationRunner` e o momento da readiness
+
+Código que o Spring executa depois de montar a aplicação e **antes** de declará-la pronta. Se falhar, a aplicação não
+sobe. Analogia: a troca da fechadura feita antes de abrir a oficina. Aqui: a troca da senha do `admin`
+([CP2](../features/platform/api-gateway-application-routing/implementation-plan.md)).
+
+### Provider simulado (`mock_provider`)
+
+Recurso do `terraform test` que finge ser a AWS: executa o código sem credencial e sem criar nada, para conferir o que
+seria pedido. Analogia: ensaiar a montagem com peças de papelão. Não prova que a AWS aceita, só que o pedido está certo.
+Aqui: [CP4](../features/platform/api-gateway-application-routing/implementation-plan.md).

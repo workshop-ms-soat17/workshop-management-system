@@ -9,6 +9,8 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,6 +21,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -87,6 +90,17 @@ class SecurityAuthorizationTest {
 
         mockMvc.perform(get("/api/customers").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    /**
+     * The API Gateway publishes only /api/** and /health, so a path that climbs out of /api must not reach the
+     * endpoints the application leaves open for local use (api-gateway-application-routing).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/../v3/api-docs", "/api/%2e%2e/v3/api-docs", "/api/../actuator/health"})
+    void rejectsPathsThatClimbOutOfTheApiPrefix(String path) throws Exception {
+        mockMvc.perform(get(URI.create(path)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

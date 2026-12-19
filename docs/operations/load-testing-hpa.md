@@ -72,6 +72,27 @@ docker run --rm --add-host=host.docker.internal:host-gateway `
 Dentro do container do k6, `localhost` é o próprio container. Por isso o endereço é `host.docker.internal`, que aponta
 para a máquina host; o `--add-host` garante esse nome também no Linux.
 
+### Na AWS
+
+O k6 roda como um pod temporário dentro do cluster e chama o Service direto. Pela internet, o limite do API Gateway
+responderia `429` antes de a aplicação escalar. No PowerShell, com o `kubectl` apontando para o EKS:
+
+```powershell
+$env:ADMIN_PASSWORD = "<APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD>"
+Get-Content -Raw load-test/hpa-load.js | kubectl run k6 -n workshop --rm -i --restart=Never `
+    --image=grafana/k6:1.3.0 --env "BASE_URL=http://workshop-app" --env "ADMIN_PASSWORD=$env:ADMIN_PASSWORD" `
+    -- run -
+Remove-Item Env:ADMIN_PASSWORD
+```
+
+- `--rm -i --restart=Never`: um pod só, que recebe o script pela entrada padrão e é apagado no fim.
+- `run -`: o k6 lê o script da entrada padrão, sem precisar de volume.
+- A senha fica visível na definição do pod até ele terminar, para quem tem acesso ao cluster. Não grave essa tela.
+- O k6 divide a CPU dos nodes com a aplicação, então os números não se comparam aos medidos com carga externa.
+- Na AWS, o HPA vai de 2 a 4 pods e espera 120 s para reduzir.
+
+Este comando ainda não foi executado na AWS: a validação está no ensaio da feature `api-gateway-application-routing`.
+
 ## O que esperar
 
 Resultado medido em 2026-10-18 e repetido em 2026-10-27 (Docker Desktop com 7 GB e 5 CPUs para o WSL2):

@@ -87,15 +87,28 @@ do fuzzing, conteúdo não armazenável, identificação do endpoint de login) e
 
 | Achado | Justificativa | Risco | Mitigação |
 |---|---|---|---|
-| Senha de bootstrap `admin`/`changeme123` fixada na migration `V20260824120001__seed_bootstrap_admin_account.sql` | Corrigir exigiria alterar migration já incorporada à baseline operacional, o que `AGENTS.md` §"Persistent data and seeds" trata como imutável (Decisão D, opção D1) | Acesso administrativo total a quem conhecer a credencial pública do repositório | Rotação obrigatória em qualquer ambiente não demonstrativo, documentada no `README.md`; alternativa futura é migration aditiva com rotação forçada no primeiro login |
+| Senha de bootstrap `admin`/`changeme123` fixada na migration `V20260824120001__seed_bootstrap_admin_account.sql` | Corrigir exigiria alterar migration já incorporada à baseline operacional, o que `AGENTS.md` §"Persistent data and seeds" trata como imutável (Decisão D, opção D1) | Acesso administrativo total a quem conhecer a credencial pública do repositório | Rotação obrigatória em qualquer ambiente não demonstrativo, documentada no `README.md`. Desde 2026-12-19, a aplicação troca a senha ao subir quando `APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD` é informada; sem ela, o risco permanece (caso do ambiente local) |
 | Contas de demonstração `manager.dev`, `technician.dev`, `customer.dev`, todas com `changeme123` | Mesmo raciocínio; criadas por seeder | Idem, com papéis menores | Só existem sob perfil `dev` **e** `app.seed.enabled=true` |
-| Conta `admin`/`changeme123` acessível pela internet no ambiente AWS Academy (EKS), adicionado em 2026-10-25 | A credencial vem da mesma migration imutável; trocar a senha no lab exigiria um passo manual de SQL a cada deploy ou reabrir a spec, inviável antes da entrega da fase 2 | O load balancer é público; quem estiver no IP liberado (inclusive outros aparelhos da rede ou clientes da operadora que dividem o IP por CGNAT) consegue logar como ADMIN, e sem HTTPS a senha e o JWT trafegam em texto puro | `loadBalancerSourceRanges` com um único `/32` (fail-safe no overlay e no `cd-aws.yml`), banco sem dados reais e `destroy` após cada uso. Risco residual aceito por Santiago Silvestre em 2026-10-25, **só para o lab**; detalhes na revisão de segurança de `docs/features/platform/kubernetes-infrastructure-delivery/implementation-plan.md` |
+| Conta `admin`/`changeme123` acessível pela internet no ambiente AWS Academy (EKS), adicionado em 2026-10-25 | A credencial vem da mesma migration imutável; trocar a senha no lab exigiria um passo manual de SQL a cada deploy ou reabrir a spec, inviável antes da entrega da fase 2 | O load balancer é público; quem estiver no IP liberado (inclusive outros aparelhos da rede ou clientes da operadora que dividem o IP por CGNAT) consegue logar como ADMIN, e sem HTTPS a senha e o JWT trafegam em texto puro | `loadBalancerSourceRanges` com um único `/32` (fail-safe no overlay e no `cd-aws.yml`), banco sem dados reais e `destroy` após cada uso. Risco residual aceito por Santiago Silvestre em 2026-10-25, **só para o lab**; detalhes na revisão de segurança de `docs/features/platform/kubernetes-infrastructure-delivery/implementation-plan.md`. **Correção implementada em 2026-12-19** (`docs/features/platform/api-gateway-application-routing/`), com confirmação na AWS pendente: a aplicação não sobe sem uma senha própria do ambiente, o acesso passa a ser só por HTTPS no API Gateway, e o smoke test exige `401` para a senha publicada |
 | Ausência de análise estática (SAST) | Nunca configurada; item deixado explicitamente aberto no Approval Checklist da `ADR-003` | Defeitos de segurança em código próprio não são detectados automaticamente | Declarado fora de escopo desta feature; exige trabalho próprio de integração |
 
 Os dois primeiros já haviam sido aceitos com mitigação em
 `docs/features/platform/jwt-authentication/implementation-plan.md`, com a observação de que deveriam
 constar do relatório de vulnerabilidades do desafio. Este documento cumpre esse rastreamento, que antes
 apontava para um `GAPS-TECH-CHALLENGE.md` §6 que nunca chegou a ser commitado no repositório.
+
+### Grupo 5 — Entrada pelo API Gateway (2026-12-19)
+
+Riscos conhecidos da feature `docs/features/platform/api-gateway-application-routing/`. **Aceite pendente** do responsável,
+previsto para o encerramento da feature (CP9). A proposta de aceite vale só para o ambiente do AWS Academy, que fica
+ligado por poucas horas, usa dados fictícios e é destruído ao fim de cada uso.
+
+| Achado | Justificativa | Risco | Mitigação | Quando corrigir |
+|---|---|---|---|---|
+| O limite de requisições soma todos os clientes da rota, não é por IP | O HTTP API não aceita WAF; corrigir exige trocar o tipo de Gateway ou pôr outro serviço na frente dele | Um atacante esgota o limite do login e impede o acesso da equipe, ou dos clientes no login por CPF, enquanto durar o ataque. Não dá acesso a ninguém | Limite por rota: o abuso de uma não esgota as outras. Log de acesso para identificar a rota atacada | Antes de haver usuários reais |
+| O login com caminho codificado (`/api/auth/%6Cogin`) escapa do limite próprio e usa o geral, de 50 por segundo | O HTTP API escolhe a rota pelo caminho recebido, e a aplicação decodifica o caminho depois | Tentativas de senha até dez vezes mais rápidas; conta com senha fraca fica mais exposta | Senha aleatória de ao menos 16 caracteres no `admin`; BCrypt; limite geral | Junto do item anterior, ou antes, se a equipe passar a criar contas com senha própria |
+| Trocar a senha não invalida tokens já emitidos | Exige versão de senha na conta, conferida a cada requisição: muda a autenticação e o banco, com spec própria | Quem já obteve um token o usa até expirar | Validade de 1 hora. Em emergência, trocar `APP_SECURITY_JWT_SECRET` e reimplantar invalida todos os tokens da equipe | Na próxima mudança da autenticação |
+| Tráfego HTTP entre o API Gateway e a aplicação | Exige certificado e domínio próprio, que o projeto não tem | Quem já estiver na rede privada pode ler senhas, tokens e dados | NLB interno, subnets privadas e security groups encadeados; HTTPS da internet até o Gateway | Quando houver domínio próprio ou dados pessoais reais |
 
 ## Impacto se não for pago
 
@@ -107,6 +120,8 @@ apontava para um `GAPS-TECH-CHALLENGE.md` §6 que nunca chegou a ser commitado n
 - A senha de bootstrap conhecida é o achado de maior impacto potencial do conjunto: é acesso `ADMIN`
   completo, e a mitigação depende inteiramente de disciplina humana de rotação, sem nenhuma verificação
   automática de que aconteceu.
+- Os itens do Grupo 5 são toleráveis num ambiente temporário e sem dados reais. Num ambiente permanente, o limite
+  compartilhado permite parar o login da equipe, e um token roubado sobrevive à troca da senha.
 - Sem SAST, cada feature nova depende exclusivamente do checklist manual do `AGENTS.md` para detectar
   problemas de segurança em código próprio.
 
@@ -171,9 +186,10 @@ Suposições temporárias a respeitar enquanto a dívida não for paga:
   ele apenas não bloqueia.
 - Não adicionar supressões ao `owasp-suppressions.xml` para achados reais, apenas para falsos positivos
   com justificativa escrita.
-- Não considerar a conta `ADMIN` de bootstrap segura em nenhum ambiente que não seja demonstração local.
+- Não expor a conta `ADMIN` de bootstrap sem `APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD`: sem essa configuração, vale a
+  senha publicada na migration.
 
 ---
 
-**Last Updated:** 2026-10-25 (Grupo 4: exposição da conta de bootstrap no ambiente AWS Academy)  
+**Last Updated:** 2026-12-19 (Grupo 4: senha da conta de bootstrap por ambiente; Grupo 5: entrada pelo API Gateway)  
 **Status:** Accepted — dívida assumida deliberadamente; ver Recomendação para o encaminhamento proposto
