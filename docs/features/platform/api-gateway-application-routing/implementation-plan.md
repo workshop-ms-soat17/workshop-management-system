@@ -56,10 +56,10 @@ Commit sugerido: `feat(platform): expose the application to the internal load ba
 
 ### CP4 — `workshop-infra-k8s`: NLB, VPC Link, rotas e log
 
-- [ ] Security groups encadeados, NLB, target group, listener e associação com o Auto Scaling Group.
-- [ ] VPC Link, duas integrações, três rotas, limites por rota e log de acesso.
-- [ ] Corrigir a descrição das variáveis de limite, que hoje diz que elas somam todas as rotas.
-- [ ] Guarda do destroy ignorando só o NLB da stack; README.
+- [x] Security groups encadeados, NLB, target group, listener e associação com o Auto Scaling Group.
+- [x] VPC Link, duas integrações, três rotas, limites por rota e log de acesso.
+- [x] Corrigir a descrição das variáveis de limite, que hoje diz que elas somam todas as rotas.
+- [x] Guarda do destroy ignorando só o NLB da stack; README.
 
 Verificação: `terraform fmt -check` e `terraform validate`.
 
@@ -148,6 +148,14 @@ A preencher no CP6 e confirmar no CP8.
   `APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD_REQUIRED: "true"`, perfil `default` e seeds desligados.
 - `kubectl kustomize k8s/overlays/local`: saída idêntica à anterior.
 - Pendência para o CP5: o `cd-aws.yml` ainda grava o `allowed-cidr.yaml` e lê o endereço do load balancer.
+
+### CP4 (2026-12-19, `workshop-infra-k8s`)
+
+- `terraform fmt -check` e `terraform validate` sem erros.
+- `terraform test` com provider simulado, fora do repositório: três rotas, limites por rota, caminho do `/health`,
+  `X-Request-Id`, NLB interno, security groups encadeados e log sem IP. Com o limite do login removido de propósito, o
+  teste falhou, como esperado.
+- Não provado aqui: criação real e tráfego, que ficam para o CP8; a guarda do destroy só roda com o lab ligado.
 
 ## Rollback ou recuperação
 

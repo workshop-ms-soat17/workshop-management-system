@@ -1411,3 +1411,9 @@ equipes. Aqui: testar e gerar a imagem, usado pelo `cd.yml` e pelo `cd-aws.yml`
 Código que o Spring executa depois de montar a aplicação e **antes** de declará-la pronta. Se falhar, a aplicação não
 sobe. Analogia: a troca da fechadura feita antes de abrir a oficina. Aqui: a troca da senha do `admin`
 ([CP2](../features/platform/api-gateway-application-routing/implementation-plan.md)).
+
+### Provider simulado (`mock_provider`)
+
+Recurso do `terraform test` que finge ser a AWS: executa o código sem credencial e sem criar nada, para conferir o que
+seria pedido. Analogia: ensaiar a montagem com peças de papelão. Não prova que a AWS aceita, só que o pedido está certo.
+Aqui: [CP4](../features/platform/api-gateway-application-routing/implementation-plan.md).
