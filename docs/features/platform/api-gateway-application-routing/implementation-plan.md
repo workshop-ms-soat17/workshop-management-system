@@ -67,9 +67,10 @@ Commit sugerido: `feat(platform): route the application through the http api and
 
 ### CP5 — App: pipeline
 
-- [ ] `build-image.yml` reutilizável, usado pelo `cd.yml` sem mudar o comportamento dele.
-- [ ] `cd-aws.yml`: gatilho na `main`, `preflight`, build, deploy e smoke test pelo Gateway.
-- [ ] Remoção dos passos de liberação de IP.
+- [x] `build-image.yml` reutilizável, usado pelo `cd.yml` sem mudar o comportamento dele.
+- [x] `cd-aws.yml`: gatilho na `main`, `preflight`, build, deploy e smoke test pelo Gateway.
+- [x] Remoção dos passos de liberação de IP.
+- [ ] Leitura do `cd-aws.yml` pelo Santiago.
 
 Verificação: leitura do workflow pelo Santiago; CD da `dev` verde depois do merge (prova o workflow reutilizável).
 
@@ -156,6 +157,15 @@ A preencher no CP6 e confirmar no CP8.
   `X-Request-Id`, NLB interno, security groups encadeados e log sem IP. Com o limite do login removido de propósito, o
   teste falhou, como esperado.
 - Não provado aqui: criação real e tráfego, que ficam para o CP8; a guarda do destroy só roda com o lab ligado.
+
+### CP5 (2026-12-19)
+
+- `actionlint` 1.7.7 sem achados nos workflows. Os jobs de teste e de imagem foram movidos para o `build-image.yml` sem
+  alteração.
+- Smoke test real executado contra um Gateway falso: passa no cenário correto, depois de um `503` inicial; falha se a
+  senha publicada for aceita; falha se `/actuator/health` responder `200`.
+- Validação do segredo: recusa vazio, `changeme123` e valor com espaço; aceita 21 letras e números.
+- Não provado aqui: execução no GitHub (CD da `dev` no CP7) e deploy automático na `main` (CP8).
 
 ## Rollback ou recuperação
 
