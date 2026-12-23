@@ -8,6 +8,7 @@ ela.
 
 | Documento | Responde |
 | --- | --- |
+| [Enunciado da Fase 3 (PDF)](tech-challenge/fase-3.pdf) | Quais são os requisitos e entregáveis do Tech Challenge? |
 | [Visão geral da arquitetura](architecture/overview.md) | Como o sistema é dividido e onde ele roda (C4 + implantação no kind e na AWS) |
 | [Decisões arquiteturais (ADRs)](adr/) | Por que cada escolha estrutural foi feita |
 | [Architecture.md](Architecture.md) | Requisitos oficiais, domínio (DDD), aggregates e linguagem ubíqua |
