@@ -46,6 +46,21 @@ e [Kubernetes](https://docs.newrelic.com/attribute-dictionary/).
 
 ## Preparar homologação
 
+### Conta e sessão do laboratório
+
+Use uma conta Free do projeto para centralizar a ingestão. Convide a equipe com usuários Basic
+individuais e mantenha o operador de observabilidade como Full Platform. Confirme a conta e a
+região; a licença de ingestão fica fora do Git. Confira o consumo no painel de uso da conta
+antes e depois do ensaio. O plano inclui 100 GB mensais de ingestão e os monitores de ping
+simples ficam fora da cota de 500 checagens sintéticas.
+[Plano Free](https://newrelic.com/pricing/free-tier).
+
+Combine uma única sessão de deploy com o time. No início, renove os secrets temporários AWS
+da Organization e siga o [roteiro AWS Academy](../../setup/aws-academy.md):
+`infra-k8s` → `infra-db` → CD AWS da aplicação → `auth-lambda`. Use as versões integradas
+e o ambiente `hml`, conforme a ADR-010. Reserve tempo para o destroy, inclusive a liberação
+das interfaces de rede da Lambda.
+
 ### Aplicação Java
 
 No GitHub Actions, configure o secret `NEW_RELIC_LICENSE_KEY` da Organization para o repositório da
@@ -54,6 +69,20 @@ outra região. O workflow CD AWS usa o endpoint US por padrão e valida o endpoi
 estiver presente. A pipeline grava a configuração no Secret `workshop-app` que o Deployment já
 consome. Para deploy manual, use o bloco opcional de `k8s/overlays/aws/secrets.env.example` como
 referência.
+
+Após o deploy, valide o registro de `gatewayRequestId` a partir de `X-Request-Id`, sobrescrito
+pelo Gateway. A pipeline habilita essa captura somente na AWS. Para investigar uma requisição
+protegida, copie o valor de `apigw-requestid` da resposta do Postman e consulte o log group
+`/aws/apigateway/workshop-hml` no CloudWatch. No New Relic Query builder:
+
+```sql
+FROM Log SELECT * WHERE service.name = 'workshop-hml'
+  AND gatewayRequestId = '<apigw-requestid>' SINCE 30 minutes ago
+```
+
+Abra o trace pelo ID do registro retornado. Repita separadamente a emissão de token e procure
+o ID da resposta correspondente no log de acesso do Gateway e nos logs da Lambda. Consulte
+o trace da função no X-Ray quando o tracing estiver habilitado e autorizado.
 
 ### Kubernetes
 
@@ -77,6 +106,18 @@ helm template newrelic-bundle newrelic/nri-bundle --version 9.0.3 \
 Revise os manifests gerados, as permissões e os recursos no EKS. Como o agent coleta a partir
 dos nodes, valide as permissões reais no laboratório antes de instalar.
 
+Crie o namespace e injete a licença pelo terminal Bash sem exibir o valor na tela nem colocá-lo
+na linha de comando:
+
+```bash
+kubectl create namespace newrelic --dry-run=client -o yaml | kubectl apply -f -
+read -r -s -p "New Relic ingest license: " workshop_nr_license
+printf '\n'
+printf '%s' "$workshop_nr_license" | kubectl -n newrelic create secret generic newrelic-license \
+  --from-file=license-key=/dev/stdin --dry-run=client -o yaml | kubectl apply --server-side -f -
+unset workshop_nr_license
+```
+
 ```bash
 helm upgrade --install newrelic-bundle newrelic/nri-bundle --version 9.0.3 \
   --namespace newrelic -f docs/operations/new-relic/nri-bundle-values.yaml --wait
@@ -85,6 +126,9 @@ kubectl -n newrelic get pods,deployments,daemonsets
 
 Confira em **Kubernetes** os dados associados a `workshop-hml`. O teste de homologação deve confirmar
 também os gráficos de infraestrutura. A instalação e o monitor sintético ainda aguardam o ambiente EKS.
+
+Ao encerrar a sessão, pause o monitor sintético e desinstale o release Helm antes de executar
+o destroy documentado da infraestrutura compartilhada. Registre as evidências antes do destroy.
 
 ## Alertas e investigação em homologação
 

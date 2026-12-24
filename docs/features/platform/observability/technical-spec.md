@@ -5,7 +5,7 @@
 | Feature | `platform/observability` |
 | Status | Approved |
 | Responsável | A definir |
-| Atualizado em | 2026-12-15 |
+| Atualizado em | 2026-12-23 |
 | Aprovado por | Matheus Apostulo |
 | Aprovado em | 2026-12-15 |
 | Especificação funcional | [functional-spec.md](functional-spec.md), aprovada por Matheus Apostulo em 2026-12-15 |
@@ -62,6 +62,11 @@ e função. A revisão desta especificação inclui confirmar o acesso a esses r
 - No fluxo protegido, registrar o ID de requisição gerado pelo Gateway nos access logs e propagá-lo
   por mapeamento que sobrescreve o cabeçalho fornecido pelo cliente. Associar esse ID ao trace do
   Java. Quando houver `traceparent`, validar a propagação W3C no teste de ponta a ponta.
+  A [feature de Gateway](../api-gateway-application-routing/technical-spec.md) implementa o
+  cabeçalho `X-Request-Id` e expõe `apigw-requestid` na resposta. Registrar o valor validado como
+  `gatewayRequestId` no resumo HTTP e na falha HTTP, junto aos IDs nativos do trace. Habilitar
+  `APP_OBSERVABILITY_GATEWAY_CORRELATION_ENABLED` somente no EKS atrás do Gateway. O cabeçalho
+  serve exclusivamente à investigação operacional.
 - No fluxo `POST /auth/customer`, registrar o ID do Gateway vindo do contexto da integração,
   o ID da invocação e o ID do trace da Lambda. Habilitar tracing da função e vincular seus registros
   ao acesso do HTTP API pelo ID do Gateway. O trace inicia na função e o vínculo com o Gateway é
@@ -113,6 +118,17 @@ e função. A revisão desta especificação inclui confirmar o acesso a esses r
   painéis da equipe com acesso de leitura na conta e sem criação de links públicos. Versionar a
   definição JSON com parâmetros de conta, sem credenciais, e documentar a importação e a seleção
   de `local` ou `hml`. [Importação de dashboards](https://docs.newrelic.com/docs/query-your-data/explore-query-data/dashboards/dashboards-charts-import-export-data/).
+- Centralizar a ingestão na conta Free do projeto (`8864629`, confirmada em 23/12).
+  Um operador Full Platform administra a conta
+  e os integrantes usam acessos Basic individuais. Confirmar o Account ID antes de importar a V1
+  do dashboard. Configurar a licença de ingestão como `NEW_RELIC_LICENSE_KEY` na Organization,
+  com acesso restrito ao repositório consumidor, e o endpoint regional no environment `hml`.
+  O Secret do Helm usa uma licença da mesma conta. Monitorar o limite mensal de 100 GB, usar
+  `lowDataMode` e manter desabilitada a coleta duplicada de logs dos containers.
+- Reutilizar a sequência das pipelines de infraestrutura do time: `infra-k8s`, `infra-db`, CD AWS
+  da aplicação e `auth-lambda`. Instalar a integração Kubernetes após o EKS estar disponível.
+  Pausar o monitor e executar o roteiro de destroy ao fim da sessão do lab. A instalação do Helm
+  permanece condicionada à verificação de permissões Kubernetes e coleta no ambiente real.
 - Revisar logs, spans e métricas para excluir CPF, e-mail, telefone, cabeçalhos de autenticação,
   chaves, corpos, valores de query string, mensagens de exceção com dados e caminhos brutos
   sensíveis. Usar rota normalizada e atributos permitidos. No Gateway e na Lambda, definir
@@ -151,3 +167,7 @@ e função. A revisão desta especificação inclui confirmar o acesso a esses r
   README, documentação da API e runbook.
 - Executar `make test`, `make verify` e `ModuleStructureTest`. Registrar a revisão de segurança e
   a evidência dos testes no plano de implementação após a aprovação técnica.
+
+**Atualização de 23/12:** detalhamento dos contratos implementados pela feature de API Gateway
+e das premissas de operação da conta compartilhada. Os requisitos e o desenho aprovados em 15/12
+permanecem vigentes.

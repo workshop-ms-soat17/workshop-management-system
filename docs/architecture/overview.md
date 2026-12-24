@@ -269,6 +269,80 @@ Decisões que valem para todos os ambientes:
 - **Escala horizontal:** o HPA ajusta o número de pods pela CPU, com o metrics-server como fonte das métricas (1 a 3
   pods no kind, 2 a 4 na AWS).
 
+### 4.5 Observabilidade em homologação
+
+O agente Java do OpenTelemetry envia métricas, logs operacionais e traces por OTLP/HTTPS à conta
+New Relic do projeto. O `nri-bundle` no EKS coleta métricas dos workloads, incluindo CPU e memória,
+com coleta reduzida de dados. O Gateway e a Lambda mantêm seus logs JSON no CloudWatch. O monitor
+externo consulta `GET /health` pelo Gateway. O desenho e os limites de operação estão na
+[especificação de observabilidade](../features/platform/observability/technical-spec.md).
+
+```mermaid
+flowchart LR
+    client["Cliente"] --> gateway["AWS HTTP API"]
+    gateway -->|"POST /auth/customer"| lambda["Lambda"]
+    gateway -->|"/api/** e /health"| link["VPC Link + NLB interno"]
+    link --> app["EKS: Spring Boot + agente OTel"]
+    app --> db[("RDS MySQL")]
+    lambda --> db
+    gateway --> cw["CloudWatch Logs"]
+    lambda --> cw
+    lambda --> xr["AWS X-Ray"]
+    app -->|"OTLP/HTTPS"| nr["New Relic: conta do projeto"]
+    k8s["EKS: nri-bundle"] --> nr
+    nr --> dashboard["Dashboards e alertas"]
+    nr -->|"Synthetics: /health"| gateway
+```
+
+No fluxo protegido, o identificador do Gateway chega à aplicação pelo cabeçalho `X-Request-Id`;
+o log operacional registra `gatewayRequestId` junto ao identificador nativo do trace. No fluxo
+de emissão de token, o vínculo entre os registros do Gateway e da Lambda usa o ID de requisição
+do Gateway. As evidências do EKS, da ingestão e dos alertas ainda dependem da homologação.
+[Guia operacional New Relic](../operations/new-relic/README.md).
+
+#### Emissão de token por CPF
+
+```mermaid
+sequenceDiagram
+    actor C as Cliente
+    participant G as AWS HTTP API
+    participant L as Lambda
+    participant D as RDS MySQL
+    participant W as CloudWatch Logs
+    participant X as AWS X-Ray
+    C->>G: POST /auth/customer (CPF)
+    G->>L: evento proxy com requestContext.requestId
+    L->>D: consulta parametrizada na view
+    D-->>L: existência e status
+    L-->>W: resultado, IDs de Gateway e invocação
+    L-->>X: trace da função quando amostrado
+    L-->>G: JWT se ativo
+    G-->>W: log de acesso JSON
+    G-->>C: resposta e apigw-requestid
+```
+
+#### Abertura de ordem de serviço
+
+```mermaid
+sequenceDiagram
+    actor O as Operador
+    participant G as AWS HTTP API
+    participant A as Spring Boot no EKS
+    participant D as RDS MySQL
+    participant W as CloudWatch Logs
+    participant N as New Relic
+    O->>G: POST /api/service-orders (JWT)
+    G->>A: VPC Link e NLB, X-Request-Id
+    A->>A: valida JWT, autorização e regras da OS
+    A->>D: persiste OS na transação
+    D-->>A: commit
+    A-->>N: evento service_order.opened
+    A-->>G: 201 Created
+    A-->>N: métrica, trace e log HTTP com gatewayRequestId
+    G-->>W: log de acesso JSON
+    G-->>O: resposta e apigw-requestid
+```
+
 ## Para aprofundar
 
 | Assunto | Documento |

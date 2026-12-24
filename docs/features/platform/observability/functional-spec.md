@@ -5,7 +5,7 @@
 | Feature | `platform/observability` |
 | Status | Approved |
 | Responsável | A definir |
-| Atualizado em | 2026-12-15 |
+| Atualizado em | 2026-12-23 |
 | Aprovado por | Matheus Apostulo |
 | Aprovado em | 2026-12-15 |
 | Referências | [RFC-005](../../../rfc/RFC-005-observabilidade-com-new-relic.md), [SCRUM-56](https://matheusapostulo10.atlassian.net/browse/SCRUM-56), PDF 13SOAT - Fase 3 - Tech Challenge, páginas 3–5 |
@@ -104,3 +104,9 @@ indicadores do fluxo de OS e alertas operacionais para a demonstração da Fase 
   [Plano Free](https://newrelic.com/pricing/free-tier) · [Limites de Synthetics](https://docs.newrelic.com/docs/synthetics/synthetic-monitoring/getting-started/monitor-limits/)
 - A validação das permissões do `nri-bundle` depende de uma sessão no EKS do laboratório. Os contextos
   Kubernetes disponíveis nesta revisão são locais.
+- A operação usa uma conta New Relic do projeto, com acessos individuais para a equipe. O ambiente
+  `hml` é compartilhado operacionalmente, com uma sessão AWS Academy ativa por vez, seguindo a
+  RFC-003 e a ADR-010. A validação do destino e dos acessos faz parte da homologação.
+
+**Atualização de 23/12:** esclarecimento operacional das premissas já aprovadas, preservando escopo,
+regras e critérios de aceite de 15/12.

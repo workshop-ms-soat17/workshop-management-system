@@ -5,7 +5,7 @@
 | Feature | `platform/observability` |
 | Status | In Progress |
 | Responsável | A definir |
-| Atualizado em | 2026-12-17 |
+| Atualizado em | 2026-12-23 |
 | Especificação técnica | [technical-spec.md](technical-spec.md), aprovada por Matheus Apostulo em 2026-12-15 |
 
 ## Checkpoints
@@ -24,11 +24,16 @@
   - [x] Exercitar rejeição HTTP 409 e falha de notificação com a aprovação da OS ainda retornando HTTP 200.
   - [ ] Validar correlação e agrupamento de retries na conta e o alerta após processamento assíncrono.
 - [ ] CP4 — Instrumentação de homologação.
+  - [x] Integrar a `dev` com os contratos do Gateway e da Lambda (merge local em 23/12).
+  - [x] Validar os testes após o merge e a captura segura de `X-Request-Id` (`make test`).
   - [x] Preparar a ativação opcional do agente no CD AWS e os valores do Helm com referência ao Secret.
-  - [ ] Renderizar o Helm e verificar as permissões reais do EKS. Instalar o `nri-bundle` e confirmar a coleta.
-  - [ ] Configurar saúde pública no API Gateway, logs de acesso e correlação da Lambda.
+  - [x] Renderizar o Helm na versão 9.0.3.
+  - [ ] Verificar as permissões reais do EKS, instalar o `nri-bundle` e confirmar a coleta.
+  - [ ] Validar saúde pública no API Gateway, logs de acesso e correlação da Lambda.
     Validar os sinais fim a fim em homologação.
 - [ ] CP5 — Dashboard, monitor e alertas.
+  - [ ] Confirmar a conta New Relic Free do projeto, os acessos individuais e a licença de ingestão
+    usada na aplicação e no Helm. Validar o consumo de dados da conta.
   - [x] Criar a [V1 do dashboard JSON](../../../operations/new-relic/workshop-dashboard.json) e
     [instruções de importação](../../../operations/new-relic/README.md).
   - [x] Acrescentar os cartões de total de requisições, percentual de sucesso HTTP e percentual de erro HTTP.
@@ -103,6 +108,42 @@ falha operacional de e-mail após resposta HTTP 200. O serviço foi restaurado.
 A inspeção local não encontrou erros de exportação OTLP. A confirmação dos valores correspondentes
 na conta do New Relic continua pendente.
 
+### Preparação em 23/12
+
+- Merge da `dev` em `feature/observability` sem conflitos textuais (commit `6bc7995`); inclui o
+  Gateway HTTP API, a autenticação por CPF e a proteção por posse.
+- Java 21, Helm 3.19.0, kubectl 1.35.0 e AWS CLI v2 disponíveis no ambiente de trabalho.
+- Renderização offline de `nri-bundle` 9.0.3 com os valores versionados concluída: 4 ClusterRoles,
+  4 ClusterRoleBindings, 2 DaemonSets, 3 Deployments, 9 ConfigMaps, 1 Service e 4 ServiceAccounts.
+  Os agentes referenciam o Secret `newrelic-license`. A permissão do EKS e a coleta real estão
+  pendentes.
+- Pendências externas: sessão AWS Academy e credencial de ingestão New Relic. O Docker Engine
+  depende de instalação administrativa no WSL deste ambiente.
+- `make test`: 1029 testes, sem falhas, erros ou pulos, incluindo 8 casos do
+  `HttpObservabilityConfigurationTest`. A captura de `gatewayRequestId` é opt-in para o
+  Gateway em homologação; IDs ausentes e inválidos são descartados. O formato aceito tem
+  8 a 64 caracteres e usa um conjunto restrito de caracteres ASCII. A captura não é ativada
+  no Compose local. A segurança da substituição do cabeçalho depende da validação no Gateway.
+- `make verify`: 1029 testes sem falhas, erros ou pulos. `ModuleStructureTest` passou
+  (2 testes). JaCoCo: 95,05% de linhas e 94,31% de instruções; quality gate aprovado.
+- Conta compartilhada New Relic 8864629 confirmada por Matheus em 23/12. A ingestão real, os
+  acessos dos integrantes e a configuração de alertas ainda estão pendentes de validação.
+- Revisão dos checkouts da infraestrutura: `workshop-infra-k8s` já publica `/health`, o log de
+  acesso JSON e sobrescreve `X-Request-Id`. O código anterior da Lambda registrava somente
+  o ID da invocação. A branch `feat/platform-observability` do repositório
+  `workshop-auth-lambda` inclui `gatewayRequestId` do contexto HTTP API, `traceId` quando
+  disponível, códigos controlados de falhas e tracing ativo no Terraform. Remove o sufixo do CPF
+  e o registro de mensagens detalhadas de exceção.
+- Lambda: Ruff sem achados; 50 testes aprovados, 99% de cobertura (100% do handler).
+  Terraform 1.16.6, a versão do CI do time: `fmt -check` e `validate` aprovados após
+  `init -backend=false`. A autorização da LabRole para publicar traces no X-Ray ainda deve
+  ser comprovada no laboratório.
+- Smoke test local após o merge, com H2 isolado, agente 2.28.1 (SHA-256 conferido) e receptor
+  OTLP em loopback: readiness saudável, login e consulta de OS com HTTP 200. O receptor
+  recebeu 6 lotes de métricas, 2 de logs e 1 de traces. O ID sintético do Gateway chegou ao
+  log OTLP e ao console ECS; a senha e o JWT sintéticos ficaram ausentes dos payloads.
+  A ingestão no New Relic ainda precisa ser validada.
+
 ## Revisão de segurança
 
 Na implementação local, o appender exporta somente loggers de telemetria operacional
@@ -119,6 +160,18 @@ Registrar por checkpoint a revisão de entrada e autorização, a exposição de
 segredos e logs, a segurança da migration, as dependências e os cenários de abuso. Usar fixtures
 com marcadores sintéticos para verificar os sinais emitidos. Registrar itens não aplicáveis com
 justificativa e manter a feature aberta diante de achados críticos ou altos.
+
+Revisão de 23/12 (local):
+
+| Item | Resultado |
+|---|---|
+| Entrada e autorização | A captura do ID é opt-in, com formato restrito; nenhum papel, token ou contrato HTTP mudou. |
+| Dados e erros | Rota normalizada; a Lambda registra IDs operacionais e códigos de falha, sem sufixo do CPF ou texto de exceção. |
+| Segredos e logs | Licença fora do Git; captura de cabeçalhos global desabilitada; verificar os sinais reais e substituição pelo Gateway. |
+| SQL e migração | Sem alteração de persistência adicional nesta revisão. A suíte completa passou. |
+| Dependências | Sem novas dependências da aplicação ou da Lambda. Revisão de vulnerabilidades da solução completa em homologação pendente. |
+| Abuso | IDs ausentes ou malformados descartados e cabeçalho desabilitado no Compose. Ensaio com ID forjado via Gateway pendente. |
+| IAM e RBAC | Helm renderizado; confirmar permissões da LabRole e dos recursos Kubernetes, sem criação de role IAM nova. |
 
 ## Rollback ou recuperação
 

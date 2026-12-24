@@ -181,6 +181,7 @@ jobs:
             {
               echo 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0 -javaagent:/app/opentelemetry-javaagent.jar'
               echo 'APP_OBSERVABILITY_ENABLED=true'
+              echo 'APP_OBSERVABILITY_GATEWAY_CORRELATION_ENABLED=true'
               echo 'LOGGING_CONFIG=classpath:logback-observability.xml'
               echo 'LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs'
               echo 'OTEL_SERVICE_NAME=workshop-hml'
