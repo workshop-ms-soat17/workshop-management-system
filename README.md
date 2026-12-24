@@ -76,7 +76,9 @@ faça login em `POST /api/auth/login` com a conta de bootstrap `admin` / `change
 
 > A conta `admin` é criada por migration em todos os ambientes. Troque a senha fora de um ambiente de demonstração.
 
-Detalhes: [execução local com Docker Compose](docs/setup/local-docker-compose.md).
+Detalhes: [execução local com Docker Compose](docs/setup/local-docker-compose.md). Para ativar a
+telemetria, consulte [observabilidade no New Relic](docs/setup/local-docker-compose.md#observabilidade-no-new-relic)
+e o [dashboard versionado](docs/operations/new-relic/README.md).
 
 ### Opção B: Kubernetes local (kind + Terraform)
 
@@ -108,6 +110,7 @@ consulte o [teste de carga e HPA](docs/operations/load-testing-hpa.md).
 | Rodar localmente com Docker Compose | [Execução local com Docker Compose](docs/setup/local-docker-compose.md) |
 | Rodar no Kubernetes local com Terraform | [Ambiente Kubernetes local](docs/setup/local-kubernetes.md) |
 | Provisionar e implantar na AWS (EKS + RDS) com Terraform nas pipelines | [Ambiente AWS Academy](docs/setup/aws-academy.md); infraestrutura em [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) e [`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db) |
+| Validar observabilidade em homologação | [New Relic, Kubernetes, correlação e alertas](docs/operations/new-relic/README.md) |
 | Ver o HPA escalar sob carga | [Teste de carga e HPA](docs/operations/load-testing-hpa.md) |
 | Configurar variáveis de ambiente e segredos | [Configuração](docs/setup/configuration.md) |
 | Entender a pipeline e os workflows | [CI/CD](docs/operations/ci-cd.md) |

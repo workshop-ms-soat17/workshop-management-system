@@ -24,7 +24,7 @@ public class UpdateExecutionProgressUseCase {
 
     @Transactional
     public ServiceOrderResponse execute(UUID serviceOrderId, UUID serviceExecutionId, UpdateExecutionProgressRequest request) {
-        ServiceOrder serviceOrder = ServiceOrderFinder.getOrThrow(repository, serviceOrderId);
+        ServiceOrder serviceOrder = ServiceOrderFinder.getOrThrowForUpdate(repository, serviceOrderId);
         serviceOrder.updateExecutionProgress(serviceExecutionId, request.note());
         repository.save(serviceOrder);
         return ServiceOrderMapper.toResponse(serviceOrder);

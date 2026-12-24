@@ -1,0 +1,20 @@
+services:
+  app:
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75.0 -javaagent:/app/opentelemetry-javaagent.jar
+      APP_OBSERVABILITY_ENABLED: "true"
+      LOGGING_CONFIG: classpath:logback-observability.xml
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+      OTEL_SERVICE_NAME: workshop-local
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=local
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${WORKSHOP_OTLP_ENDPOINT:?Set the HTTPS OTLP endpoint}
+      OTEL_EXPORTER_OTLP_HEADERS: api-key=${WORKSHOP_OTLP_LICENSE_KEY:?Set the ingestion license key}
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE: delta
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_INSTRUMENTATION_LOGBACK_APPENDER_ENABLED: "false"
+      # Flyway migrations can contain credential markers inside SQL comments.
+      OTEL_INSTRUMENTATION_JDBC_ENABLED: "false"
+      OTEL_SEMCONV_STABILITY_OPT_IN: http

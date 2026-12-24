@@ -160,6 +160,8 @@ jobs:
           APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET: ${{ secrets.APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET }}
           APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD }}
           APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET: ${{ secrets.APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET }}
+          NEW_RELIC_LICENSE_KEY: ${{ secrets.NEW_RELIC_LICENSE_KEY }}
+          NEW_RELIC_OTLP_ENDPOINT: ${{ vars.NEW_RELIC_OTLP_ENDPOINT || 'https://otlp.nr-data.net' }}
         run: |
           umask 077
           {
@@ -171,6 +173,31 @@ jobs:
             echo "SPRING_MAIL_USERNAME="
             echo "SPRING_MAIL_PASSWORD="
           } > k8s/overlays/aws/secrets.env
+          if [[ -n "$NEW_RELIC_LICENSE_KEY" ]]; then
+            case "$NEW_RELIC_OTLP_ENDPOINT" in
+              https://otlp.nr-data.net|https://otlp.eu01.nr-data.net|https://otlp.jp.nr-data.net) ;;
+              *) echo "::error::NEW_RELIC_OTLP_ENDPOINT must be a regional New Relic HTTPS endpoint"; exit 1 ;;
+            esac
+            {
+              echo 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0 -javaagent:/app/opentelemetry-javaagent.jar'
+              echo 'APP_OBSERVABILITY_ENABLED=true'
+              echo 'APP_OBSERVABILITY_GATEWAY_CORRELATION_ENABLED=true'
+              echo 'LOGGING_CONFIG=classpath:logback-observability.xml'
+              echo 'LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs'
+              echo 'OTEL_SERVICE_NAME=workshop-hml'
+              echo 'OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=hml'
+              echo "OTEL_EXPORTER_OTLP_ENDPOINT=${NEW_RELIC_OTLP_ENDPOINT}"
+              echo "OTEL_EXPORTER_OTLP_HEADERS=api-key=${NEW_RELIC_LICENSE_KEY}"
+              echo 'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf'
+              echo 'OTEL_TRACES_EXPORTER=otlp'
+              echo 'OTEL_METRICS_EXPORTER=otlp'
+              echo 'OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta'
+              echo 'OTEL_LOGS_EXPORTER=otlp'
+              echo 'OTEL_INSTRUMENTATION_LOGBACK_APPENDER_ENABLED=false'
+              echo 'OTEL_INSTRUMENTATION_JDBC_ENABLED=false'
+              echo 'OTEL_SEMCONV_STABILITY_OPT_IN=http'
+            } >> k8s/overlays/aws/secrets.env
+          fi
 
       - name: Deploy application
         working-directory: k8s/overlays/aws

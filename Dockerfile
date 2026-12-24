@@ -17,6 +17,14 @@ COPY src ./src
 # Build da aplicação
 RUN ./mvnw clean package -DskipTests
 
+# Fetch the pinned agent separately so runtime images need no downloader.
+FROM eclipse-temurin:21-jre-jammy AS telemetry
+RUN curl --fail --silent --show-error --location \
+    https://repo.maven.apache.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/2.28.1/opentelemetry-javaagent-2.28.1.jar \
+    --output /tmp/opentelemetry-javaagent.jar \
+    && printf '%s  %s\n' 'faa89bdeebf9b1f52be4a4374689176717b02a59df2d8f8b6eb9aa39f9292589' \
+    /tmp/opentelemetry-javaagent.jar | sha256sum --check
+
 # ---
 
 # Stage 2: Runtime com Java slim
@@ -34,6 +42,7 @@ RUN useradd -m -u 1000 appuser
 
 # O JAR fica com dono root e somente leitura para o appuser: o processo não consegue alterar o próprio binário.
 COPY --from=builder /app/target/*.jar app.jar
+COPY --from=telemetry /tmp/opentelemetry-javaagent.jar /app/opentelemetry-javaagent.jar
 
 # Heap proporcional ao limite de memória do container (docker/K8s), em vez de um -Xmx fixo.
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0"

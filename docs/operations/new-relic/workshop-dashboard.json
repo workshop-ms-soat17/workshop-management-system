@@ -1,0 +1,475 @@
+{
+  "name": "Workshop — Observabilidade",
+  "description": "V1 — API, ciclo de ordens de serviço e infraestrutura de homologação.",
+  "permissions": "PUBLIC_READ_ONLY",
+  "pages": [
+    {
+      "name": "Aplicação",
+      "description": null,
+      "widgets": [
+        {
+          "title": "Total de requisições",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "width": 4,
+            "height": 2
+          },
+          "visualization": {
+            "id": "viz.billboard"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Metric SELECT count(http.server.request.duration) AS 'Requisições' WHERE service.name = {{service}} AND http.route LIKE '/api/%' AND http.response.status_code IS NOT NULL"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Sucesso HTTP (%)",
+          "layout": {
+            "column": 5,
+            "row": 1,
+            "width": 4,
+            "height": 2
+          },
+          "visualization": {
+            "id": "viz.billboard"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Metric SELECT percentage(count(http.server.request.duration), WHERE http.response.status_code >= 200 AND http.response.status_code < 400) AS 'Sucesso (%)' WHERE service.name = {{service}} AND http.route LIKE '/api/%' AND http.response.status_code IS NOT NULL"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Erros HTTP (%)",
+          "layout": {
+            "column": 9,
+            "row": 1,
+            "width": 4,
+            "height": 2
+          },
+          "visualization": {
+            "id": "viz.billboard"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Metric SELECT percentage(count(http.server.request.duration), WHERE http.response.status_code >= 400) AS 'Erros (%)' WHERE service.name = {{service}} AND http.route LIKE '/api/%' AND http.response.status_code IS NOT NULL"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Latência p95 por rota (s)",
+          "layout": {
+            "column": 1,
+            "row": 3,
+            "width": 8,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Metric SELECT percentile(http.server.request.duration, 95) WHERE service.name = {{service}} AND http.route LIKE '/api/%' FACET http.route, http.request.method TIMESERIES AUTO LIMIT 15"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Requisições por minuto",
+          "layout": {
+            "column": 9,
+            "row": 3,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Metric SELECT rate(count(http.server.request.duration), 1 minute) WHERE service.name = {{service}} AND http.route LIKE '/api/%' TIMESERIES AUTO"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Taxa de 5xx (%)",
+          "layout": {
+            "column": 1,
+            "row": 6,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Metric SELECT percentage(count(http.server.request.duration), WHERE http.response.status_code >= 500) WHERE service.name = {{service}} AND http.route LIKE '/api/%' TIMESERIES AUTO"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Respostas HTTP por código",
+          "layout": {
+            "column": 7,
+            "row": 6,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Metric SELECT count(http.server.request.duration) WHERE service.name = {{service}} AND http.route LIKE '/api/%' FACET http.response.status_code LIMIT 15"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Logs HTTP recentes",
+          "layout": {
+            "column": 1,
+            "row": 9,
+            "width": 12,
+            "height": 4
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Log SELECT timestamp, http.request.method, http.route, http.response.status_code, gatewayRequestId, trace.id WHERE service.name = {{service}} AND message = 'HTTP request completed' LIMIT 100"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        }
+      ]
+    },
+    {
+      "name": "Ordens de serviço",
+      "description": null,
+      "widgets": [
+        {
+          "title": "OS abertas no período",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "width": 4,
+            "height": 2
+          },
+          "visualization": {
+            "id": "viz.billboard"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Log SELECT uniqueCount(eventId, precision: 50000) WHERE service.name = {{service}} AND event = 'service_order.opened'"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "OS abertas por dia (São Paulo)",
+          "layout": {
+            "column": 5,
+            "row": 1,
+            "width": 8,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Log SELECT uniqueCount(eventId, precision: 50000) WHERE service.name = {{service}} AND event = 'service_order.opened' FACET toDatetime(toTimestamp(concat(substring(occurredAt, 0, 19), 'Z')), 'yyyy-MM-dd', timezone: 'America/Sao_Paulo') LIMIT MAX"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Tempo médio por etapa (s)",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "width": 8,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM (FROM Log SELECT latest(durationSeconds) AS duration WHERE service.name = {{service}} AND event = 'service_order.status_changed' FACET eventId, status LIMIT MAX) SELECT average(duration) FACET status"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Passagens concluídas por etapa",
+          "layout": {
+            "column": 9,
+            "row": 4,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Log SELECT uniqueCount(eventId, precision: 50000) WHERE service.name = {{service}} AND event = 'service_order.status_changed' FACET status"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Falhas de integração por origem",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Log SELECT uniqueCount(occurrenceId, precision: 50000) WHERE service.name = {{service}} AND event = 'service_order.processing_failed' AND integration IS NOT NULL FACET integration"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Falhas de processamento",
+          "layout": {
+            "column": 7,
+            "row": 7,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.billboard"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Log SELECT uniqueCount(occurrenceId, precision: 50000) WHERE service.name = {{service}} AND event = 'service_order.processing_failed'"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Ocorrências para investigação",
+          "layout": {
+            "column": 1,
+            "row": 10,
+            "width": 12,
+            "height": 4
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM Log SELECT timestamp, occurrenceId, operation, integration, errorCode, correlationId, trace.id WHERE service.name = {{service}} AND event = 'service_order.processing_failed' LIMIT 100"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        }
+      ]
+    },
+    {
+      "name": "Infraestrutura",
+      "description": null,
+      "widgets": [
+        {
+          "title": "CPU média por workload (cores/contêiner)",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM K8sContainerSample SELECT average(cpuUsedCores) WHERE clusterName = {{service}} AND namespaceName = 'workshop' FACET (deploymentName OR statefulsetName OR daemonsetName OR podName) TIMESERIES AUTO"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Memória média por workload (MiB/contêiner)",
+          "layout": {
+            "column": 7,
+            "row": 1,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM K8sContainerSample SELECT average(memoryWorkingSetBytes) / 1048576 WHERE clusterName = {{service}} AND namespaceName = 'workshop' FACET (deploymentName OR statefulsetName OR daemonsetName OR podName) TIMESERIES AUTO"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Readiness por pod (%)",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM K8sContainerSample SELECT percentage(count(*), WHERE isReady = 1 OR isReady = true) WHERE clusterName = {{service}} AND namespaceName = 'workshop' AND isReady IS NOT NULL FACET podName TIMESERIES AUTO"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Uptime externo (%)",
+          "layout": {
+            "column": 7,
+            "row": 4,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM SyntheticCheck SELECT percentage(count(*), WHERE result = 'SUCCESS') WHERE monitorName = concat({{service}}, '-health') TIMESERIES AUTO"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        },
+        {
+          "title": "Checagens externas com falha",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "width": 12,
+            "height": 4
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 8864629,
+                "query": "FROM SyntheticCheck SELECT timestamp, result, location, duration WHERE monitorName = concat({{service}}, '-health') AND result != 'SUCCESS' LIMIT 100"
+              }
+            ]
+          },
+          "linkedEntityGuids": null
+        }
+      ]
+    }
+  ],
+  "variables": [
+    {
+      "name": "service",
+      "title": "Ambiente da aplicação",
+      "type": "ENUM",
+      "items": [
+        {
+          "title": "Local",
+          "value": "workshop-local"
+        },
+        {
+          "title": "Homologação",
+          "value": "workshop-hml"
+        }
+      ],
+      "defaultValues": [
+        {
+          "value": {
+            "string": "workshop-local"
+          }
+        }
+      ],
+      "nrqlQuery": null,
+      "options": {
+        "excluded": false
+      },
+      "isMultiSelection": false,
+      "replacementStrategy": "STRING"
+    }
+  ]
+}

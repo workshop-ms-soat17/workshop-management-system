@@ -550,6 +550,26 @@ aws logs filter-log-events --log-group-name /aws/apigateway/workshop-hml \
 A linha traz rota, código e duração, sem IP, parâmetros da URL nem token. O registro pode demorar a aparecer. Chamadas a
 caminhos não publicados (request 2) não são registradas.
 
+### Correlação de observabilidade
+
+Com a licença do New Relic configurada no CD AWS e a Lambda atualizada, execute o login por CPF
+da pasta `Customer sign-in by CPF (AWS only)`. Copie o `apigw-requestid` retornado. Procure esse
+ID no log de acesso do Gateway e no campo `gatewayRequestId` do grupo de logs da Lambda.
+Confira o `requestId` da invocação e, quando disponível, o `traceId` no X-Ray. Use CPF sintético.
+
+Em seguida, use o `customerToken` numa consulta autorizada da OS criada no roteiro de posse.
+Copie o novo `apigw-requestid` e confirme na conta New Relic:
+
+```sql
+FROM Log SELECT * WHERE service.name = 'workshop-hml'
+  AND gatewayRequestId = '<apigw-requestid>' SINCE 30 minutes ago
+```
+
+O registro deve conter a rota normalizada, resultado HTTP e ID do trace da aplicação. Abra o trace
+associado. Repita a consulta enviando `X-Request-Id` fictício no Postman; o valor visível nos logs
+deve ser o gerado pelo Gateway, conforme o cabeçalho de resposta. O
+[guia de observabilidade](../operations/new-relic/README.md) detalha dashboards e alertas.
+
 Se o resultado for diferente:
 
 | Sintoma | Causa provável |

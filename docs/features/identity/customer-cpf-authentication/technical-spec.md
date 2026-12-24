@@ -178,8 +178,10 @@ Ele freia força bruta, mas um abuso também atrasa clientes legítimos. Evoluç
   Rotação do emissor: trocar o secret nos 2 environments e re-rodar as 2 pipelines; todos os tokens de cliente caem
   na hora.
 - **Escopo do vazamento:** com o segredo da Lambda só se forja `CUSTOMER` (a app recusa outro papel desse `kid`).
-- **Logs:** a Lambda registra resultado (`success`, `invalid_cpf`, `not_authenticated`, `unavailable`), os **2
-  últimos dígitos** do CPF e o `requestId`; nunca o CPF completo, o corpo, o token nem senhas. A app não passa a
+- **Logs:** a Lambda registra resultado (`success`, `invalid_cpf`, `not_authenticated`, `unavailable`) e o
+  `requestId`. A [especificação de observabilidade](../../platform/observability/technical-spec.md)
+  substitui o sufixo de CPF por identificadores de correlação do Gateway e do X-Ray, mantendo CPF,
+  corpo, token e senhas fora dos logs. A app não passa a
   logar tokens.
 - **SQL:** consulta parametrizada (PyMySQL); o CPF chega normalizado só com dígitos.
 - **Erros:** mensagens fixas, sem stack trace, nome de tabela, host ou detalhe de exceção.

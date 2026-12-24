@@ -44,7 +44,7 @@ public class AssignTechnicianUseCase {
 
     @Transactional
     public ServiceOrderResponse execute(UUID serviceOrderId, UUID serviceExecutionId, AssignTechnicianRequest request) {
-        ServiceOrder serviceOrder = ServiceOrderFinder.getOrThrow(repository, serviceOrderId);
+        ServiceOrder serviceOrder = ServiceOrderFinder.getOrThrowForUpdate(repository, serviceOrderId);
         UUID technicianId = request.technicianId();
         technicianRepository.findById(technicianId)
                 .orElseThrow(() -> new NoSuchElementException("Technician not found: " + technicianId));
