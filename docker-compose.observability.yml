@@ -17,4 +17,6 @@ services:
       OTEL_INSTRUMENTATION_LOGBACK_APPENDER_ENABLED: "false"
       # Flyway migrations can contain credential markers inside SQL comments.
       OTEL_INSTRUMENTATION_JDBC_ENABLED: "false"
+      # GET /api/customers/identify carries the CPF/CNPJ in the query string, which the agent records in the span.
+      OTEL_INSTRUMENTATION_SANITIZATION_URL_EXPERIMENTAL_SENSITIVE_QUERY_PARAMETERS: document
       OTEL_SEMCONV_STABILITY_OPT_IN: http
