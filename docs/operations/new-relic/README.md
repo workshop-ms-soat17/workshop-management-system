@@ -4,7 +4,8 @@ A primeira versão do [dashboard](workshop-dashboard.json) contém três página
 métricas HTTP e logs do agente OpenTelemetry. No topo, os cartões mostram o total de requisições
 com código HTTP, o percentual de sucesso (2xx e 3xx) e o de erro (4xx e 5xx), no ambiente e
 período selecionados. **Ordens de serviço** usa os eventos de abertura, saída de
-etapa e falha de processamento. **Infraestrutura (hml)** usa os sinais do Kubernetes e do Synthetics.
+etapa e falha de processamento. **Infraestrutura** usa os sinais do Kubernetes e do Synthetics.
+O seletor de ambiente controla as três páginas do mesmo dashboard.
 
 ## Importar
 
@@ -30,9 +31,11 @@ Para atualizar o mesmo dashboard, use **Manage JSON** com a versão revisada do 
   data de ocorrência em São Paulo. O tempo médio usa uma amostra por identificador de passagem, com
   deduplicação por agregação aninhada. Para alto volume, o limite de facetas da consulta precisa de
   validação adicional.
-- Na homologação, a página de infraestrutura espera que o nome do cluster na integração New Relic
-  seja `workshop-hml`, o namespace seja `workshop` e o monitor de health seja
-  `workshop-hml-health`. Os gráficos dessa página ficam vazios até a coleta correspondente ser ativada.
+- A página de infraestrutura usa `workshop-local` ao selecionar **Local** e `workshop-hml`
+  ao selecionar **Homologação**. Ambos filtram o namespace `workshop`. Os gráficos Kubernetes
+  dependem do `nri-bundle` instalado no cluster selecionado.
+  O monitor externo da entrega é `workshop-hml-health`. Os cartões de Synthetics ficam vazios
+  em **Local** enquanto não houver um monitor chamado `workshop-local-health`.
   CPU e memória representam a média por contêiner de cada workload, incluindo Deployments,
   StatefulSets e DaemonSets. O uptime considera as checagens executadas durante o período selecionado.
   O readiness considera apenas amostras com esse atributo disponível. No ensaio kind, o
@@ -55,7 +58,8 @@ SINCE 30 minutes ago LIMIT MAX
 A métrica HTTP tem exportação periódica independente do envio dos logs. O Compose e o CD AWS
 configuram temporalidade delta, conforme a recomendação do New Relic. Para um ensaio curto,
 gere tráfego por mais de um intervalo de exportação e confira o período e o fuso mostrados no painel.
-A aba **Infraestrutura (hml)** depende do `nri-bundle` no EKS e do monitor `workshop-hml-health`.
+A aba **Infraestrutura** exibe o cluster do ambiente selecionado. Em homologação, a coleta
+depende do `nri-bundle` no EKS e o uptime depende do monitor `workshop-hml-health`.
 
 Referências: [NRQL](https://docs.newrelic.com/docs/nrql/nrql-syntax-clauses-functions/),
 [variáveis de dashboard](https://docs.newrelic.com/docs/query-your-data/explore-query-data/dashboards/dashboard-template-variables/),

@@ -182,8 +182,10 @@ na conta do New Relic continua pendente.
   `true`, dava zero mesmo após um pod ficar pronto. O painel passou a aceitar 1 e `true`
   e a excluir amostras sem o atributo. As consultas de CPU e memória passaram a incluir
   o StatefulSet MySQL. As três consultas foram conferidas no NerdGraph com o filtro local.
-- O painel de entrega continua associado a `workshop-hml`. O ensaio do EKS e o uptime
-  externo aguardam a sessão AWS Academy.
+- O dashboard compartilhado passou a usar o seletor de ambiente também na aba Infraestrutura.
+  O NerdGraph retornou CPU, memória e readiness com `workshop-local`, e o seletor Homologação
+  manteve o filtro `workshop-hml`. A página existente foi atualizada com os IDs dos cards
+  preservados. O ensaio do EKS e o uptime externo aguardam a sessão AWS Academy.
 
 ## Revisão de segurança
 

@@ -331,7 +331,7 @@
       ]
     },
     {
-      "name": "Infraestrutura (hml)",
+      "name": "Infraestrutura",
       "description": null,
       "widgets": [
         {
@@ -349,7 +349,7 @@
             "nrqlQueries": [
               {
                 "accountId": 8864629,
-                "query": "FROM K8sContainerSample SELECT average(cpuUsedCores) WHERE clusterName = 'workshop-hml' AND namespaceName = 'workshop' FACET (deploymentName OR statefulsetName OR daemonsetName OR podName) TIMESERIES AUTO"
+                "query": "FROM K8sContainerSample SELECT average(cpuUsedCores) WHERE clusterName = {{service}} AND namespaceName = 'workshop' FACET (deploymentName OR statefulsetName OR daemonsetName OR podName) TIMESERIES AUTO"
               }
             ]
           },
@@ -370,7 +370,7 @@
             "nrqlQueries": [
               {
                 "accountId": 8864629,
-                "query": "FROM K8sContainerSample SELECT average(memoryWorkingSetBytes) / 1048576 WHERE clusterName = 'workshop-hml' AND namespaceName = 'workshop' FACET (deploymentName OR statefulsetName OR daemonsetName OR podName) TIMESERIES AUTO"
+                "query": "FROM K8sContainerSample SELECT average(memoryWorkingSetBytes) / 1048576 WHERE clusterName = {{service}} AND namespaceName = 'workshop' FACET (deploymentName OR statefulsetName OR daemonsetName OR podName) TIMESERIES AUTO"
               }
             ]
           },
@@ -391,7 +391,7 @@
             "nrqlQueries": [
               {
                 "accountId": 8864629,
-                "query": "FROM K8sContainerSample SELECT percentage(count(*), WHERE isReady = 1 OR isReady = true) WHERE clusterName = 'workshop-hml' AND namespaceName = 'workshop' AND isReady IS NOT NULL FACET podName TIMESERIES AUTO"
+                "query": "FROM K8sContainerSample SELECT percentage(count(*), WHERE isReady = 1 OR isReady = true) WHERE clusterName = {{service}} AND namespaceName = 'workshop' AND isReady IS NOT NULL FACET podName TIMESERIES AUTO"
               }
             ]
           },
@@ -412,7 +412,7 @@
             "nrqlQueries": [
               {
                 "accountId": 8864629,
-                "query": "FROM SyntheticCheck SELECT percentage(count(*), WHERE result = 'SUCCESS') WHERE monitorName = 'workshop-hml-health' TIMESERIES AUTO"
+                "query": "FROM SyntheticCheck SELECT percentage(count(*), WHERE result = 'SUCCESS') WHERE monitorName = concat({{service}}, '-health') TIMESERIES AUTO"
               }
             ]
           },
@@ -433,7 +433,7 @@
             "nrqlQueries": [
               {
                 "accountId": 8864629,
-                "query": "FROM SyntheticCheck SELECT timestamp, result, location, duration WHERE monitorName = 'workshop-hml-health' AND result != 'SUCCESS' LIMIT 100"
+                "query": "FROM SyntheticCheck SELECT timestamp, result, location, duration WHERE monitorName = concat({{service}}, '-health') AND result != 'SUCCESS' LIMIT 100"
               }
             ]
           },
