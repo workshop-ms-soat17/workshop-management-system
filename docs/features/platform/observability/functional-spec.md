@@ -6,8 +6,8 @@
 | Status | Approved |
 | Responsável | A definir |
 | Atualizado em | 2026-12-23 |
-| Aprovado por | Matheus Apostulo |
-| Aprovado em | 2026-12-15 |
+| Aprovado por | Matheus Apostulo, Santiago Silvestre |
+| Aprovado em | 2026-12-15 (Matheus), 2026-12-24 (Santiago, incluindo as atualizações de 23/12) |
 | Referências | [RFC-005](../../../rfc/RFC-005-observabilidade-com-new-relic.md), [SCRUM-56](https://matheusapostulo10.atlassian.net/browse/SCRUM-56), PDF 13SOAT - Fase 3 - Tech Challenge, páginas 3–5 |
 
 ## Problema e resultado esperado

@@ -1,9 +1,9 @@
 # RFC 005: Observabilidade com New Relic
 
-**Status:** Draft (revisão da decisão de instrumentação)\
+**Status:** Accepted\
 **Date:** 2026-12-09  
 **Author:** Santiago Silvestre (redação assistida)  
-**Aprovação da versão anterior:** Santiago Silvestre, 2026-12-11\
+**Approved by:** Santiago Silvestre, 2026-12-11 (versão original) e 2026-12-24 (revisão da instrumentação, opção 1B)\
 **Affected areas:** aplicação (logs, agente APM), cluster EKS, dashboards e alertas no New Relic  
 **Related decisions:** ADR-006, RFC-002
 
@@ -11,7 +11,7 @@
 
 > **Natureza:** RFC de discovery; não autoriza implementação. A instrumentação passa pelo gate SDD no passo 6.
 
-## Revisão proposta em 2026-12-15
+## Revisão proposta em 2026-12-15 e aprovada em 2026-12-24
 
 Adotar a **opção 1B** para instrumentar a aplicação Java com OpenTelemetry e exportar a telemetria
 via OTLP ao New Relic. A proposta aproxima a implementação do conteúdo praticado na disciplina
@@ -20,7 +20,10 @@ via `nri-bundle` permanece prevista para CPU e memória.
 
 A especificação técnica deverá definir como propagar o contexto, incluir o identificador do trace nos
 logs JSON e exportar cada sinal sem duplicar a ingestão. A correlação do fluxo de autenticação pelo
-Gateway e pela Lambda segue como critério funcional. A revisão da decisão aguarda aprovação humana.
+Gateway e pela Lambda segue como critério funcional.
+
+Santiago Silvestre aprovou esta revisão em 2026-12-24. Ela substitui o item 1 do histórico de 2026-12-11 (opção 1A) e a
+consequência de amarração ao agente do New Relic. As demais decisões de 2026-12-11 continuam válidas.
 
 ## Objetivo
 
@@ -64,13 +67,12 @@ context").
 - ✅ Zero código de domínio; é o caminho mais curto para alguém que está começando no tema.
 - ❌ Amarra a instrumentação a um fornecedor (trocar de ferramenta exige trocar o agente).
 
-### Opção 1B: agente OpenTelemetry exportando para o New Relic (OTLP), proposta para revisão
+### Opção 1B: agente OpenTelemetry exportando para o New Relic (OTLP), escolhida em 2026-12-24
 
 OpenTelemetry é um padrão aberto de instrumentação; o New Relic recebe dados nesse formato.
 
 - ✅ Neutro em relação ao fornecedor.
-- ❌ Mais configuração, e a experiência de APM no New Relic fica um pouco menos completa. Fica registrada como
-  alternativa.
+- ❌ Mais configuração, e a experiência de APM no New Relic fica um pouco menos completa.
 
 ## Questão 2: CPU e memória no Kubernetes
 
@@ -194,5 +196,5 @@ que filtram pelo nome da app.
 
 ---
 
-**Last Updated:** 2026-12-15\
-**Status:** Draft, com proposta de adoção da opção 1B.
+**Last Updated:** 2026-12-24\
+**Status:** Accepted, com adoção da opção 1B.

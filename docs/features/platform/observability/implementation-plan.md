@@ -5,8 +5,8 @@
 | Feature | `platform/observability` |
 | Status | In Progress |
 | Responsável | A definir |
-| Atualizado em | 2026-12-23 |
-| Especificação técnica | [technical-spec.md](technical-spec.md), aprovada por Matheus Apostulo em 2026-12-15 |
+| Atualizado em | 2026-12-24 |
+| Especificação técnica | [technical-spec.md](technical-spec.md), aprovada por Matheus Apostulo em 2026-12-15 e por Santiago Silvestre em 2026-12-24 |
 
 ## Checkpoints
 
@@ -215,6 +215,18 @@ Revisão de 23/12 (local):
 | Dependências | Sem novas dependências da aplicação ou da Lambda. Revisão de vulnerabilidades da solução completa em homologação pendente. |
 | Abuso | IDs ausentes ou malformados descartados e cabeçalho desabilitado no Compose. Ensaio com ID forjado via Gateway pendente. |
 | IAM e RBAC | Helm renderizado; confirmar permissões da LabRole e dos recursos Kubernetes, sem criação de role IAM nova. |
+
+### Correções da revisão de 24/12
+
+Revisão do PR #10 com MySQL 8.4 local (`REPEATABLE-READ`) e receptor OTLP em loopback.
+
+| Achado | Gravidade | Correção | Evidência |
+|---|---|---|---|
+| `save` usava `SELECT ... FOR UPDATE` também para uma OS nova. No InnoDB isso trava o intervalo do índice, e aberturas simultâneas entram em deadlock | Alta | Leitura sem bloqueio em `save`. Os casos de uso que alteram uma OS existente já a bloqueiam antes | Tabela de OS vazia, 10 aberturas simultâneas em 25 rodadas: 218 de 250 falhas antes, 0 depois. Teste `ServiceOrderRepositoryImplLockingTest` |
+| O agente gravava em `url.query` o CPF/CNPJ de `GET /api/customers/identify?document=` | Alta | `OTEL_INSTRUMENTATION_SANITIZATION_URL_EXPERIMENTAL_SENSITIVE_QUERY_PARAMETERS=document` no Compose e no CD AWS | CPF sintético presente no payload antes; `document=REDACTED` depois |
+
+Pendentes da mesma revisão: registrar falhas do fornecedor externo no painel de integrações, medir a subida e a
+memória do pod com o agente no EKS e rever o agrupamento do alerta por `occurrenceId` em falhas HTTP.
 
 ## Rollback ou recuperação
 

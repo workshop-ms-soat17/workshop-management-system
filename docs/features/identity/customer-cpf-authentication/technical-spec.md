@@ -5,9 +5,9 @@
 | Feature | `customer-cpf-authentication` |
 | Status | Approved |
 | Responsável | Santiago Silvestre |
-| Atualizado em | 2026-12-14 |
+| Atualizado em | 2026-12-24 |
 | Aprovado por | Santiago Silvestre |
-| Aprovado em | 2026-12-14 |
+| Aprovado em | 2026-12-14; alteração dos logs da Lambda em 2026-12-24 |
 | Especificação funcional | `./functional-spec.md` (Approved, Santiago Silvestre, 2026-12-14) |
 
 ## Contexto e desenho
