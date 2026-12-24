@@ -225,8 +225,13 @@ Revisão do PR #10 com MySQL 8.4 local (`REPEATABLE-READ`) e receptor OTLP em lo
 | `save` usava `SELECT ... FOR UPDATE` também para uma OS nova. No InnoDB isso trava o intervalo do índice, e aberturas simultâneas entram em deadlock | Alta | Leitura sem bloqueio em `save`. Os casos de uso que alteram uma OS existente já a bloqueiam antes | Tabela de OS vazia, 10 aberturas simultâneas em 25 rodadas: 218 de 250 falhas antes, 0 depois. Teste `ServiceOrderRepositoryImplLockingTest` |
 | O agente gravava em `url.query` o CPF/CNPJ de `GET /api/customers/identify?document=` | Alta | `OTEL_INSTRUMENTATION_SANITIZATION_URL_EXPERIMENTAL_SENSITIVE_QUERY_PARAMETERS=document` no Compose e no CD AWS | CPF sintético presente no payload antes; `document=REDACTED` depois |
 
-Pendentes da mesma revisão: registrar falhas do fornecedor externo no painel de integrações, medir a subida e a
-memória do pod com o agente no EKS e rever o agrupamento do alerta por `occurrenceId` em falhas HTTP.
+Complemento de 24/12: o adaptador do fornecedor emite `purchase_order.integration_failed` nas respostas `502` e `503`, e os
+painéis de integração e de investigação consultam os dois eventos. `ExternalSupplierHttpAdapterTest` cobre indisponibilidade,
+resposta inválida, conexão recusada, retry com a mesma ocorrência, lista fechada de campos e ausência de evento em aceite e
+recusa. A consulta na conta New Relic fica para o ensaio em homologação.
+
+Pendentes da mesma revisão: medir a subida e a memória do pod com o agente no EKS e rever o agrupamento do
+alerta por `occurrenceId` em falhas HTTP.
 
 ## Rollback ou recuperação
 

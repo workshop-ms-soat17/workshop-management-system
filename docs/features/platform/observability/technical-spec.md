@@ -5,9 +5,9 @@
 | Feature | `platform/observability` |
 | Status | Approved |
 | Responsável | A definir |
-| Atualizado em | 2026-12-23 |
+| Atualizado em | 2026-12-24 |
 | Aprovado por | Matheus Apostulo, Santiago Silvestre |
-| Aprovado em | 2026-12-15 (Matheus), 2026-12-24 (Santiago, incluindo as atualizações de 23/12) |
+| Aprovado em | 2026-12-15 (Matheus), 2026-12-24 (Santiago, incluindo as atualizações de 23 e 24/12) |
 | Especificação funcional | [functional-spec.md](functional-spec.md), aprovada por Matheus Apostulo em 2026-12-15 e por Santiago Silvestre em 2026-12-24 |
 
 ## Contexto e desenho
@@ -94,6 +94,7 @@ e função. A revisão desta especificação inclui confirmar o acesso a esses r
 | `service_order.opened` | `eventId` estável por OS, `occurredAt` da abertura |
 | `service_order.status_changed` | `eventId` estável por passagem, `occurredAt` da saída, `status` encerrado, `durationSeconds` numérico |
 | `service_order.processing_failed` | `occurrenceId`, `operation`, `integration` quando aplicável, `errorCode`, `correlationId` e `occurredAt` |
+| `purchase_order.integration_failed` | Os mesmos campos, com `integration` = `supplier` e `occurrenceId` = ID opaco da ordem de compra |
 
 - Capturar falhas inesperadas nas fronteiras das operações de OS, incluindo callbacks e listeners
   assíncronos de notificação e reserva. Em listeners, registrar no ponto que já trata ou propaga a
@@ -175,3 +176,14 @@ e função. A revisão desta especificação inclui confirmar o acesso a esses r
 **Atualização de 23/12:** detalhamento dos contratos implementados pela feature de API Gateway
 e das premissas de operação da conta compartilhada. Os requisitos e o desenho aprovados em 15/12
 permanecem vigentes.
+
+**Atualização de 24/12 (aprovada por Santiago Silvestre em 2026-12-24):** inclusão do evento
+`purchase_order.integration_failed`, emitido pelo adaptador HTTP do fornecedor em `stockprocurement`. Atende à regra
+funcional já aprovada de distinguir erros por integração.
+
+- Cobre fornecedor indisponível (`EXTERNAL_SUPPLIER_UNAVAILABLE`, `503`) e resposta inválida
+  (`EXTERNAL_SUPPLIER_INVALID_RESPONSE`, `502`). A recusa do pedido (`422`) é resposta de negócio e não gera evento.
+- O evento é separado de `service_order.processing_failed` porque a compra não processa uma OS e não deve disparar o alerta
+  de falha de OS. Os painéis de integração e de investigação somam os dois eventos.
+- Os retries usam a mesma ordem de compra e contam como uma ocorrência. SKU, `Idempotency-Key` do cliente, API key e
+  conteúdo da resposta ficam fora do evento.
