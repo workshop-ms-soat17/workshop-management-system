@@ -104,7 +104,9 @@ public class ServiceOrderRepositoryImpl implements ServiceOrderRepository {
     @Transactional
     public void save(ServiceOrder serviceOrder) {
         var transition = serviceOrder.pullStatusChange();
-        ServiceOrderJpaEntity stored = jpaRepository.findByIdForUpdate(serviceOrder.id()).orElse(null);
+        // No FOR UPDATE here: on a new ID it takes an InnoDB gap lock and concurrent creations deadlock. Use cases that
+        // change an existing order already hold its row lock through findByIdForUpdate.
+        ServiceOrderJpaEntity stored = jpaRepository.findById(serviceOrder.id()).orElse(null);
         ServiceOrderJpaEntity updated = mapper.toEntity(serviceOrder);
         Instant occurredAt = transition.map(ServiceOrderStatusChanged::occurredAt).orElseGet(Instant::now);
 

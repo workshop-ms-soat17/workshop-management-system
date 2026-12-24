@@ -195,6 +195,7 @@ jobs:
               echo 'OTEL_LOGS_EXPORTER=otlp'
               echo 'OTEL_INSTRUMENTATION_LOGBACK_APPENDER_ENABLED=false'
               echo 'OTEL_INSTRUMENTATION_JDBC_ENABLED=false'
+              echo 'OTEL_INSTRUMENTATION_SANITIZATION_URL_EXPERIMENTAL_SENSITIVE_QUERY_PARAMETERS=document'
               echo 'OTEL_SEMCONV_STABILITY_OPT_IN=http'
             } >> k8s/overlays/aws/secrets.env
           fi

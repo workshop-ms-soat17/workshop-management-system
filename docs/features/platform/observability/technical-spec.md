@@ -6,9 +6,9 @@
 | Status | Approved |
 | Responsável | A definir |
 | Atualizado em | 2026-12-23 |
-| Aprovado por | Matheus Apostulo |
-| Aprovado em | 2026-12-15 |
-| Especificação funcional | [functional-spec.md](functional-spec.md), aprovada por Matheus Apostulo em 2026-12-15 |
+| Aprovado por | Matheus Apostulo, Santiago Silvestre |
+| Aprovado em | 2026-12-15 (Matheus), 2026-12-24 (Santiago, incluindo as atualizações de 23/12) |
+| Especificação funcional | [functional-spec.md](functional-spec.md), aprovada por Matheus Apostulo em 2026-12-15 e por Santiago Silvestre em 2026-12-24 |
 
 ## Contexto e desenho
 

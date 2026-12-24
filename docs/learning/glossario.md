@@ -1423,3 +1423,16 @@ sobe. Analogia: a troca da fechadura feita antes de abrir a oficina. Aqui: a tro
 Recurso do `terraform test` que finge ser a AWS: executa o código sem credencial e sem criar nada, para conferir o que
 seria pedido. Analogia: ensaiar a montagem com peças de papelão. Não prova que a AWS aceita, só que o pedido está certo.
 Aqui: [CP4](../features/platform/api-gateway-application-routing/implementation-plan.md).
+
+### Gap lock e deadlock (InnoDB)
+
+No MySQL, `SELECT ... FOR UPDATE` de uma linha que **não existe** trava o **intervalo** onde ela entraria (*gap lock*).
+Duas transações podem travar o mesmo intervalo, e cada `INSERT` espera a outra: **deadlock**, e o banco cancela uma.
+Analogia: dois mecânicos reservam a mesma vaga vazia e cada um espera o outro sair. O H2 dos testes não reproduz isso.
+Visto na revisão do PR #10, em `ServiceOrderRepositoryImpl.save`.
+
+### Span, atributos e dado pessoal na telemetria
+
+**Span** é um trecho medido de um trace (ex.: uma requisição HTTP), com **atributos** como rota, código e `url.query`. O
+agente os preenche sozinho, então um CPF na URL (`/api/customers/identify?document=`) sai para o New Relic sem nenhuma
+linha de código nossa. A proteção é mascarar o parâmetro no agente.
