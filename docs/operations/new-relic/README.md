@@ -36,8 +36,24 @@ Para atualizar o mesmo dashboard, use **Manage JSON** com a versão revisada do 
   CPU e memória representam a média por contêiner de cada workload. O uptime considera as checagens
   executadas durante o período selecionado.
 
-As consultas da V1 aguardam validação de resultados na conta. Para investigar uma série sem dados,
-execute a consulta no Query builder e confira os nomes e tipos dos atributos ingeridos.
+As consultas HTTP e de OS foram conferidas na conta em execução local. A página de infraestrutura
+aguarda homologação. Para investigar uma série sem dados, execute a consulta no Query builder e
+confira os nomes e tipos dos atributos ingeridos.
+
+Se **Logs HTTP recentes** estiver preenchido e os cartões HTTP ainda estiverem vazios, consulte
+o histograma diretamente no Query builder para a janela do ensaio:
+
+```sql
+FROM Metric SELECT count(http.server.request.duration)
+WHERE service.name = 'workshop-local'
+FACET http.route, http.response.status_code
+SINCE 30 minutes ago LIMIT MAX
+```
+
+A métrica HTTP tem exportação periódica independente do envio dos logs. O Compose e o CD AWS
+configuram temporalidade delta, conforme a recomendação do New Relic. Para um ensaio curto,
+gere tráfego por mais de um intervalo de exportação e confira o período e o fuso mostrados no painel.
+A aba **Infraestrutura (hml)** depende do `nri-bundle` no EKS e do monitor `workshop-hml-health`.
 
 Referências: [NRQL](https://docs.newrelic.com/docs/nrql/nrql-syntax-clauses-functions/),
 [variáveis de dashboard](https://docs.newrelic.com/docs/query-your-data/explore-query-data/dashboards/dashboard-template-variables/),

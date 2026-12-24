@@ -40,6 +40,10 @@ e função. A revisão desta especificação inclui confirmar o acesso a esses r
   `otlp`, protocolo `http/protobuf` e `OTEL_EXPORTER_OTLP_ENDPOINT` da região da conta. A chave de
   ingestão entra em `OTEL_EXPORTER_OTLP_HEADERS` como `api-key`, fornecida fora do Git. A JVM é
   quem inicia a conexão HTTPS de saída. O New Relic armazena os sinais na conta da chave.
+- Exportar histogramas e contadores HTTP com
+  `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta` no Compose e no CD AWS.
+  Cada lote traz as observações do seu intervalo, conforme a recomendação do destino.
+  [Configuração OTLP no New Relic](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/).
 - Console usa `logging.structured.format.console=ecs` e IDs do contexto ativo no MDC.
   A exportação OTLP usa os IDs nativos do registro e captura explicitamente os pares chave–valor
   dos eventos. Restringir o appender OTLP aos loggers operacionais revisados e desativar a captura

@@ -37,7 +37,8 @@
   - [x] Criar a [V1 do dashboard JSON](../../../operations/new-relic/workshop-dashboard.json) e
     [instruções de importação](../../../operations/new-relic/README.md).
   - [x] Acrescentar os cartões de total de requisições, percentual de sucesso HTTP e percentual de erro HTTP.
-  - [ ] Validar a ingestão real na conta e confirmar os resultados das consultas NRQL com os fluxos de teste.
+  - [x] Validar a ingestão local na conta e conferir as consultas HTTP e de OS via NerdGraph.
+  - [ ] Repetir a validação das consultas em homologação, incluindo a aba de infraestrutura.
   - [x] Documentar consultas iniciais dos alertas e o roteiro de investigação.
   - [ ] Configurar monitores e alertas na conta, testar detecção e recuperação e registrar a evidência.
 - [ ] CP6 — Verificação final e documentação.
@@ -145,6 +146,29 @@ na conta do New Relic continua pendente.
   A ingestão no New Relic ainda precisa ser validada.
 - `actionlint` aprovado para o CD AWS. O script do workflow e o overlay Kustomize
   produziram o sinalizador de correlação com licença fictícia e o omitiram sem licença.
+
+### Ensaio na conta New Relic em 24/12
+
+- Às 00h22 (São Paulo), o endpoint OTLP aceitou os três sinais. O dashboard da conta apresentou
+  os logs HTTP, duas aberturas de OS e as quatro passagens esperadas: duas em Diagnóstico,
+  uma em Execução e uma em Finalização. As médias exibidas corresponderam ao ensaio.
+- Os cartões HTTP ficaram vazios após o ensaio curto, que enviou um único lote de métricas.
+  Uma reprodução em loopback confirmou que a configuração anterior enviava um único
+  histograma cumulativo por série. A configuração do Compose e do CD AWS foi ajustada
+  para temporalidade delta. No ensaio de 00h28–00h29, o New Relic respondeu HTTP 200
+  a sete lotes de métricas.
+  O histograma `http.server.request.duration` continha unidade `s`, rota normalizada,
+  método, código HTTP e 16 amostras sob `/api/` (13 respostas 200 e três 404).
+- A consulta NRQL na conta 8864629 via NerdGraph confirmou os 16 pedidos, com 81,25%
+  de sucesso, 18,75% de erro e p95 agregado de 0,280 s. A primeira janela não retornou
+  amostras HTTP em `Metric`. Para o primeiro ensaio, a consulta aos logs confirmou
+  duas aberturas, médias de 1,3335 s em Diagnóstico, 1,493 s em Execução e 1,145 s
+  em Finalização e uma ocorrência de falha de e-mail.
+- Após o ajuste, `make verify` passou com 1029 testes e a checagem JaCoCo. O workflow
+  passou em `actionlint`, e o Kustomize incluiu a configuração delta com licença fictícia.
+- O ensaio Java/H2 não inclui o EKS nem um monitor sintético. O NerdGraph não encontrou
+  `K8sContainerSample` nem resultados de `workshop-hml-health` nos últimos sete dias.
+  A verificação da aba de infraestrutura continua pendente em homologação.
 
 ## Revisão de segurança
 

@@ -191,6 +191,7 @@ jobs:
               echo 'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf'
               echo 'OTEL_TRACES_EXPORTER=otlp'
               echo 'OTEL_METRICS_EXPORTER=otlp'
+              echo 'OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta'
               echo 'OTEL_LOGS_EXPORTER=otlp'
               echo 'OTEL_INSTRUMENTATION_LOGBACK_APPENDER_ENABLED=false'
               echo 'OTEL_INSTRUMENTATION_JDBC_ENABLED=false'
