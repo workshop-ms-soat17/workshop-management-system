@@ -95,7 +95,9 @@ com o agente Java. A versão 9.0.3 foi selecionada com base nas
 
 ```bash
 kubectl config current-context
+kubectl auth can-i create namespaces
 kubectl auth can-i create clusterroles
+kubectl auth can-i create clusterrolebindings
 kubectl auth can-i create daemonsets -n newrelic
 helm repo add newrelic https://helm-charts.newrelic.com
 helm repo update
@@ -184,3 +186,24 @@ a recuperação do serviço e acompanhe o encerramento do incidente. Registre ho
 causa e recuperação sem dados de clientes. As regras e o e-mail aguardam a validação na conta.
 
 [Configuração de condições NRQL](https://docs.newrelic.com/docs/alerts/create-alert/create-alert-condition/create-nrql-alert-conditions/).
+
+### Ensaio de homologação
+
+Execute em uma sessão exclusiva do ambiente `hml`, com dados sintéticos e o time avisado.
+
+1. Confira `/health` pelo Gateway, o monitor `workshop-hml-health` e os dados de CPU e memória
+   no painel de infraestrutura. Gere tráfego pelos fluxos do Postman e confira p95 por rota.
+2. Execute a [correlação dos dois fluxos](../../api/manual-testing.md#correlação-de-observabilidade).
+   Compare as contagens e as durações de OS com uma amostra conhecida e confira se o painel
+   separa os ambientes Local e Homologação.
+3. Escolha duas OS sintéticas para aprovação. Execute a primeira com o Mailpit saudável.
+   Para a segunda, anote o número de réplicas de `deployment/mailpit` em `workshop` e reduza
+   temporariamente para zero. Aguarde a remoção dos endpoints do serviço Mailpit e então
+   aprove o orçamento. A API deve responder `200` e o listener registrar a falha de e-mail.
+   Restaure as réplicas assim que o evento for registrado e aguarde `kubectl rollout status`.
+   Registre o e-mail do alerta, o `occurrenceId`, o agrupamento e o encerramento do incidente.
+4. Na etapa de indisponibilidade do [ensaio do Gateway](../../features/platform/api-gateway-application-routing/technical-spec.md),
+   mantenha a aplicação indisponível durante duas checagens do monitor. Registre a mudança
+   de estado e o retorno de `200` após restaurar as réplicas. Confirme o encerramento no New Relic.
+5. Registre horário, ambiente, resultados, consultas e IDs operacionais no plano. Preserve capturas
+   e links que sirvam à gravação da Fase 3, sem credenciais, tokens ou dados pessoais.

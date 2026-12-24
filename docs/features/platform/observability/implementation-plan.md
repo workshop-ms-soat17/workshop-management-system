@@ -143,6 +143,8 @@ na conta do New Relic continua pendente.
   recebeu 6 lotes de métricas, 2 de logs e 1 de traces. O ID sintético do Gateway chegou ao
   log OTLP e ao console ECS; a senha e o JWT sintéticos ficaram ausentes dos payloads.
   A ingestão no New Relic ainda precisa ser validada.
+- `actionlint` aprovado para o CD AWS. O script do workflow e o overlay Kustomize
+  produziram o sinalizador de correlação com licença fictícia e o omitiram sem licença.
 
 ## Revisão de segurança
 

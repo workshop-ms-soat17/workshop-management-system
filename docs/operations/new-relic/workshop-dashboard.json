@@ -169,7 +169,7 @@
             "nrqlQueries": [
               {
                 "accountId": 8864629,
-                "query": "FROM Log SELECT timestamp, http.request.method, http.route, http.response.status_code, trace.id WHERE service.name = {{service}} AND message = 'HTTP request completed' LIMIT 100"
+                "query": "FROM Log SELECT timestamp, http.request.method, http.route, http.response.status_code, gatewayRequestId, trace.id WHERE service.name = {{service}} AND message = 'HTTP request completed' LIMIT 100"
               }
             ]
           },
