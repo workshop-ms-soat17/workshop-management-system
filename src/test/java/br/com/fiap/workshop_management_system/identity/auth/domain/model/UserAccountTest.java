@@ -2,6 +2,8 @@ package br.com.fiap.workshop_management_system.identity.auth.domain.model;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -71,6 +73,30 @@ class UserAccountTest {
     void rejectsNullRole() {
         assertThrows(InvalidUserAccountException.class,
                 () -> UserAccount.create(USERNAME, PASSWORD_HASH, null, null, CREATED_AT));
+    }
+
+    @Test
+    void changesThePasswordHashAndNothingElse() {
+        UserAccount account = UserAccount.create(USERNAME, PASSWORD_HASH, Role.ADMIN, null, CREATED_AT);
+        UUID id = account.id();
+
+        account.changePasswordHash("$2a$10$anotherhash");
+
+        assertEquals("$2a$10$anotherhash", account.passwordHash());
+        assertEquals(id, account.id());
+        assertEquals(USERNAME, account.username());
+        assertEquals(Role.ADMIN, account.role());
+        assertEquals(CREATED_AT, account.createdAt());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void rejectsChangingToABlankPasswordHashAndKeepsTheCurrentOne(String blankHash) {
+        UserAccount account = UserAccount.create(USERNAME, PASSWORD_HASH, Role.ADMIN, null, CREATED_AT);
+
+        assertThrows(InvalidUserAccountException.class, () -> account.changePasswordHash(blankHash));
+        assertEquals(PASSWORD_HASH, account.passwordHash());
     }
 
     @Test

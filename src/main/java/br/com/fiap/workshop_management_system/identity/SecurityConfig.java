@@ -56,14 +56,20 @@ public class SecurityConfig {
 
                         .requestMatchers("/api/customers/**").hasAnyAuthority("MANAGER", "ADMIN")
                         .requestMatchers("/api/vehicles/**").hasAnyAuthority("MANAGER", "ADMIN")
+
+                        // Any authenticated role reads the catalog, only management changes it. The GET rule must
+                        // stay before the general one (technical-spec.md — customer-ownership-check).
+                        .requestMatchers(HttpMethod.GET, "/api/catalog-services/**").authenticated()
+                        .requestMatchers("/api/catalog-services/**").hasAnyAuthority("MANAGER", "ADMIN")
+
                         .requestMatchers("/api/technicians/**").hasAnyAuthority("MANAGER", "ADMIN")
                         .requestMatchers("/api/stock-items/**").hasAnyAuthority("MANAGER", "ADMIN")
                         .requestMatchers("/api/stock-reservations/**").hasAnyAuthority("MANAGER", "ADMIN")
                         .requestMatchers("/api/purchase-demands/**").hasAnyAuthority("MANAGER", "ADMIN")
                         .requestMatchers("/api/purchase-orders/**").hasAnyAuthority("MANAGER", "ADMIN")
 
-                        // Customer tracking: any authenticated role, no resource-ownership check (out of
-                        // scope, see functional-spec.md). Declared before the general service-orders rule.
+                        // Customer tracking: any authenticated role; which orders a CUSTOMER may see is decided by
+                        // the use case (customer-ownership-check). Declared before the general service-orders rule.
                         .requestMatchers(HttpMethod.GET, "/api/service-orders/*/status").authenticated()
 
                         // Estimate generation lives under /service-orders/{id}/estimates; declared before

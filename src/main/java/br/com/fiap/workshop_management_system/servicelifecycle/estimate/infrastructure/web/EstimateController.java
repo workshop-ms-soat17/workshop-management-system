@@ -7,6 +7,7 @@ import br.com.fiap.workshop_management_system.servicelifecycle.estimate.applicat
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.application.usecase.GenerateEstimateUseCase;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.application.usecase.GetEstimateUseCase;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderResponse;
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.infrastructure.web.AccessScopeResolver;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -18,6 +19,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,14 +38,17 @@ public class EstimateController {
     private final GenerateEstimateUseCase generateEstimateUseCase;
     private final GetEstimateUseCase getEstimateUseCase;
     private final DecideEstimateLinesUseCase decideEstimateLinesUseCase;
+    private final AccessScopeResolver accessScopeResolver;
 
     public EstimateController(
             GenerateEstimateUseCase generateEstimateUseCase,
             GetEstimateUseCase getEstimateUseCase,
-            DecideEstimateLinesUseCase decideEstimateLinesUseCase) {
+            DecideEstimateLinesUseCase decideEstimateLinesUseCase,
+            AccessScopeResolver accessScopeResolver) {
         this.generateEstimateUseCase = generateEstimateUseCase;
         this.getEstimateUseCase = getEstimateUseCase;
         this.decideEstimateLinesUseCase = decideEstimateLinesUseCase;
+        this.accessScopeResolver = accessScopeResolver;
     }
 
     @PostMapping("/service-orders/{serviceOrderId}/estimates")
@@ -77,12 +82,17 @@ public class EstimateController {
 
     @GetMapping("/estimates/{estimateId}")
     @Operation(summary = "Get an estimate by ID")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Estimate found"),
+            @ApiResponse(responseCode = "404",
+                    description = "Estimate not found or not owned by the calling customer")
+    })
     public ResponseEntity<EstimateResponse> get(
-            @PathVariable UUID estimateId) {
+            @PathVariable UUID estimateId, @Parameter(hidden = true) Authentication authentication) {
 
         return ResponseEntity.ok(
                 EstimateResponse.from(
-                        getEstimateUseCase.execute(estimateId)
+                        getEstimateUseCase.execute(estimateId, accessScopeResolver.resolve(authentication))
                 )
         );
     }
@@ -107,12 +117,16 @@ public class EstimateController {
                     description = "No valid JWT and no valid gateway signature (missing, wrong or expired)"),
             @ApiResponse(responseCode = "403", description = "Authenticated with a role not allowed to decide"),
             @ApiResponse(responseCode = "400", description = "Invalid, missing or duplicated decision fields"),
-            @ApiResponse(responseCode = "404", description = "Estimate not found or service execution not part of it"),
+            @ApiResponse(responseCode = "404", description = "Estimate not found or service execution not part of it"
+                    + " or not owned by the calling customer"),
             @ApiResponse(responseCode = "409",
                     description = "A service execution is not pending, or the estimate is not sent")
     })
     public ResponseEntity<ServiceOrderResponse> decide(
-            @PathVariable UUID estimateId, @Valid @RequestBody DecideEstimateLinesRequest request) {
-        return ResponseEntity.ok(decideEstimateLinesUseCase.execute(estimateId, request));
+            @PathVariable UUID estimateId,
+            @Valid @RequestBody DecideEstimateLinesRequest request,
+            @Parameter(hidden = true) Authentication authentication) {
+        return ResponseEntity.ok(decideEstimateLinesUseCase.execute(
+                estimateId, request, accessScopeResolver.resolve(authentication)));
     }
 }

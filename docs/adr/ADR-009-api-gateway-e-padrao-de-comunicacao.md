@@ -111,6 +111,9 @@ seus componentes já foram validados no lab, exceto a criação do NLB, que fica
 
 - No passo 5, testar primeiro a anotação de NLB interno no Service. Se o controlador do EKS não criar o NLB com a
   `LabRole`, criar o NLB por Terraform, com target group nos nodes (NodePort).
+  **Nota (2026-12-19):** escolhido direto o Terraform, no `workshop-infra-k8s`, sem testar a anotação. Pela anotação, o
+  ARN do NLB só existiria depois do deploy da app, que passaria a criar infraestrutura (contra a ADR-010). Ver a
+  decisão D1 da [technical-spec](../features/platform/api-gateway-application-routing/technical-spec.md).
 - O smoke test passa a chamar a URL do Gateway.
 - Lambda Authorizer e RS256 + JWKS ficam registrados na RFC-004 como evolução, se a validação precisar ir para a
   borda.
@@ -137,7 +140,7 @@ seus componentes já foram validados no lab, exceto a criação do NLB, que fica
 
 ---
 
-**Last Updated:** 2026-12-11  
+**Last Updated:** 2026-12-19  
 **Decision Maker:** Santiago Silvestre  
-**Status:** Accepted — aprovada por Santiago Silvestre em 2026-12-11; a forma de criar o NLB interno (anotação do
-Service ou Terraform) ainda será validada no passo 5, sem mudar a decisão
+**Status:** Accepted — aprovada por Santiago Silvestre em 2026-12-11; o NLB interno será criado por
+Terraform (nota de 2026-12-19), com validação no lab ainda pendente; a decisão não muda

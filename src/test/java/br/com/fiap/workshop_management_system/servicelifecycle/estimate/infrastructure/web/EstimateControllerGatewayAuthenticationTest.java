@@ -147,7 +147,7 @@ class EstimateControllerGatewayAuthenticationTest {
         PendingLine line = pendingLine();
 
         mockMvc.perform(post("/api/estimates/{estimateId}/decisions", line.estimateId())
-                        .header("Authorization", "Bearer " + tokenFor(Role.CUSTOMER))
+                        .header("Authorization", "Bearer " + customerToken(line.customerId()))
                         .contentType(MediaType.APPLICATION_JSON).content(approve(line.executionId())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.executions[0].status").value("READY"));
@@ -159,7 +159,7 @@ class EstimateControllerGatewayAuthenticationTest {
         String body = approve(line.executionId());
 
         mockMvc.perform(signed(line.estimateId(), body, Instant.now(), "not-the-configured-secret")
-                        .header("Authorization", "Bearer " + tokenFor(Role.CUSTOMER)))
+                        .header("Authorization", "Bearer " + customerToken(line.customerId())))
                 .andExpect(status().isOk());
     }
 
@@ -203,17 +203,19 @@ class EstimateControllerGatewayAuthenticationTest {
                 """.formatted(executionId);
     }
 
-    private String tokenFor(Role role) {
+    private String customerToken(UUID customerId) {
         UserAccount account = UserAccount.create(
-                new Username("test." + UUID.randomUUID()), "$2a$10$hashvalue", role, UUID.randomUUID(), Instant.now());
+                new Username("test." + UUID.randomUUID()), "$2a$10$hashvalue", Role.CUSTOMER, customerId,
+                Instant.now());
         return tokenIssuer.issue(account).token();
     }
 
-    private record PendingLine(String estimateId, String executionId) {
+    private record PendingLine(UUID customerId, String estimateId, String executionId) {
     }
 
     private PendingLine pendingLine() throws Exception {
-        String serviceOrderId = createServiceOrder();
+        UUID customerId = UUID.randomUUID();
+        String serviceOrderId = createServiceOrder(customerId);
         MvcResult technician = adminMockMvc.perform(post("/api/technicians").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Carlos Silva\",\"specialties\":[\"MECHANICAL\"]}"))
                 .andExpect(status().isCreated()).andReturn();
@@ -242,11 +244,11 @@ class EstimateControllerGatewayAuthenticationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"diagnosisId\":\"" + diagnosisId + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
-        return new PendingLine(JsonPath.read(estimate.getResponse().getContentAsString(), "$.id"), executionId);
+        return new PendingLine(
+                customerId, JsonPath.read(estimate.getResponse().getContentAsString(), "$.id"), executionId);
     }
 
-    private String createServiceOrder() throws Exception {
-        UUID customerId = UUID.randomUUID();
+    private String createServiceOrder(UUID customerId) throws Exception {
         UUID vehicleId = UUID.randomUUID();
         ServiceOrderHttpTestFixture.persistActiveVehicle(context, customerId, vehicleId);
         String body = """

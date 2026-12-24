@@ -577,6 +577,13 @@ mesma collection na linha de comando (`make e2e`), o que a transforma em smoke t
 test-drive escrito, que qualquer mecânico repete igual. Ver
 [a collection](../api/postman/workshop-management-system.postman_collection.json).
 
+### Stub
+
+Substituto simples de um serviço, que devolve respostas combinadas, para testar quem o chama sem subir o serviço
+verdadeiro. Prova que a chamada está bem montada, **não** que o serviço real funciona. Analogia: testar o painel do carro
+numa bancada que simula o motor. Aqui: as requests do login por CPF foram validadas assim antes do lab
+([CP10](../features/identity/customer-cpf-authentication/implementation-plan.md)).
+
 ### Environment do Postman e precedência de variáveis
 
 Um environment é um conjunto nomeado de variáveis ("Local", "AWS") que se troca num seletor. Quando o mesmo nome
@@ -1159,3 +1166,260 @@ Em vez de ler todos os logs, identifica-se **onde** o dado sensível pode aparec
 `update-kubeconfig`) e confirma-se que todos os runs passam pelo **mesmo** mecanismo de proteção (`add-mask`); aí uma
 amostra de cada fonte vira evidência. O que não foi lido entra como risco residual aceito, registrado, e não como
 "tudo conferido" ([implementation-plan, CP11](../features/platform/terraform-pipeline-delivery/implementation-plan.md)).
+
+### Emissor do token (`iss`) e segredo por emissor
+
+O `iss` é a claim do JWT que diz **quem fabricou** o token. Com a autenticação por CPF, a app passa a ter dois
+emissores: ela própria (login por usuário e senha) e a Lambda (`workshop-customer-auth`), cada um com o próprio
+segredo HS256. A app só aceita o token da Lambda se ele for `CUSTOMER`, então um vazamento do segredo da Lambda não
+permite forjar `ADMIN`. Analogia: crachá de visitante emitido pela portaria nunca vale como crachá de gerente
+([functional-spec](../features/identity/customer-cpf-authentication/functional-spec.md), RFC-004 decisão 4).
+
+### Enumeração (de usuários/CPFs)
+
+Descobrir quais identificadores existem testando muitos valores e comparando as respostas. Se "CPF não cadastrado"
+e "cliente inativo" respondessem diferente, a resposta vazaria quem é cliente da oficina (dado pessoal, LGPD). Por
+isso os dois casos respondem igual, e o Gateway limita a taxa de tentativas
+([functional-spec](../features/identity/customer-cpf-authentication/functional-spec.md)).
+
+### `kid` (key ID) e key locator
+
+Campo do **cabeçalho** do JWT que diz qual chave confere a assinatura. A app lê o `kid` antes de verificar e escolhe
+o segredo: sem `kid` = segredo da app (tokens atuais); `workshop-customer-auth` = segredo da Lambda, e aí só vale
+`CUSTOMER`. No jjwt, quem faz essa escolha é o *key locator*. Analogia: a etiqueta "carimbo da portaria" no crachá diz
+qual carimbo comparar ([technical-spec](../features/identity/customer-cpf-authentication/technical-spec.md), D4).
+
+### View e `GRANT` (menor privilégio no banco)
+
+Uma **view** é uma consulta salva que se comporta como tabela: `customer_auth_view` mostra só ID, documento e
+situação do cliente. O `GRANT SELECT` dá ao usuário `customer_auth_reader` permissão **só de leitura e só nessa
+view**: ele não escreve nem vê nome, contato ou OS. Analogia: o porteiro consulta uma lista com nome de quem pode
+entrar, sem acesso ao fichário completo da oficina (RFC-004, 3B).
+
+### Callback do Flyway (`afterMigrate`)
+
+Código que o Flyway executa **depois** das migrations, a cada subida da app. Diferente de uma migration, não é
+versionado nem tem checksum, então pode usar uma senha vinda de variável de ambiente sem gravá-la em arquivo. Aqui
+cria e atualiza o usuário somente-leitura da Lambda, porque só a app tem rota de rede e permissão no RDS (D3).
+
+### Throttling por rota no HTTP API
+
+Limite de requisições (taxa por segundo + rajada) que o API Gateway aplica **à rota inteira**, somando todos os
+clientes. Freia força bruta no `POST /auth/customer`, mas um atacante também pode esgotar o limite e atrasar clientes
+legítimos; o HTTP API não aceita WAF para limitar por IP (evolução: REST API + WAF).
+
+### Principal e `@AuthenticationPrincipal(expression = ...)`
+
+O *principal* é o "quem é você" de uma requisição autenticada, guardado pelo Spring Security. Passou de um `UUID`
+solto para `AuthenticatedPrincipal` (ID, tipo `USER_ACCOUNT`/`CUSTOMER`, papel, `linkedDomainId`). Um controller de
+outro módulo pega só um campo com uma expressão SpEL, `@AuthenticationPrincipal(expression = "subjectId")`, sem
+importar o tipo do `identity`, e a fronteira do Modulith fica intacta. Analogia: a ficha diz "funcionário nº X" ou
+"cliente nº Y", e o almoxarifado só copia o número de que precisa.
+
+### Assinatura válida x conteúdo válido
+
+A assinatura prova **quem fabricou** o token, não que o conteúdo faz sentido. Por isso a app, depois de verificar,
+ainda confere `iss`, `role` e a presença de `exp`: o jjwt **não exige** `exp` por padrão, então um token sem ele
+valeria para sempre ([`JwtTokenIssuer`](../../src/main/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/security/JwtTokenIssuer.java)).
+
+### Operação idempotente
+
+Rodar uma vez ou cem vezes dá o mesmo resultado. O callback do leitor roda a cada subida da app, então usa
+`CREATE USER IF NOT EXISTS` (cria só se faltar) e `ALTER USER ... IDENTIFIED BY` (grava sempre a senha atual): a
+segunda subida não falha, e uma senha rotacionada entra sozinha no próximo deploy
+([`CustomerAuthReaderCallback`](../../src/main/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/persistence/CustomerAuthReaderCallback.java)).
+Analogia: conferir "o carro está no elevador?" antes de subir, em vez de tentar subir de novo um carro que já está lá.
+
+### Defesa em profundidade (validar mesmo com parâmetro)
+
+Várias barreiras independentes, para que a falha de uma não abra tudo. A senha vai como parâmetro (`?`), que o
+driver escapa, e mesmo assim o callback confere o formato (só letras e números); o nome do schema não pode ser
+parâmetro, então é validado (`[A-Za-z0-9_]`) antes de entrar no `GRANT`. Barreira contra injeção de SQL.
+
+### Stage do API Gateway (`$default` e `auto_deploy`)
+
+Versão publicada de uma API, com URL e configurações próprias (como o throttling). O stage `$default` responde na
+raiz da URL, sem prefixo como `/prod`. Com `auto_deploy = true`, toda rota nova que outro repositório pendurar na API
+já passa a valer; sem isso, ela ficaria salva mas invisível até um *deployment* manual. Analogia: o balcão de
+atendimento que já vale cada serviço novo do cardápio, sem reimprimir a tabela
+([`workshop-infra-k8s/http_api.tf`](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/http_api.tf)).
+
+### Segredo gerado uma vez, entregue às duas pontas
+
+A senha do `customer_auth_reader` nasce num só lugar (`random_password` do `workshop-infra-db`) e é entregue a quem
+**cria** o usuário (a app, pelo Secret `workshop-db`) e a quem **se conecta** com ele (a Lambda, pelo parâmetro SSM
+`SecureString`). Como a origem é única, as duas pontas nunca divergem, e ninguém copia senha à mão. A Lambda recebe só
+o **nome** do parâmetro: o valor não vira variável de ambiente, que fica visível no console.
+Analogia: a chave do cofre é cortada uma vez e uma cópia vai para o gerente e outra para o porteiro.
+
+### Reaproveitamento entre invocações (Lambda)
+
+Complementa [Runtime e cold start](#runtime-e-cold-start-lambda): depois do cold start, a AWS reaproveita o ambiente
+enquanto houver tráfego. Tudo o que fica fora da função `handler` (variável global `_service`) sobrevive entre
+chamadas: os segredos do SSM e a conexão MySQL são buscados uma vez só. Analogia: o mecânico que abre a caixa de
+ferramentas no começo do turno, e não a cada carro
+([`src/auth/handler.py`](https://github.com/workshop-ms-soat17/workshop-auth-lambda)).
+
+
+### Ambiente virtual Python (`.venv`)
+
+Pasta com um Python e bibliotecas só deste projeto, para as versões fixadas em `requirements*.txt` não brigarem com
+outros projetos do PC. Não vai para o Git (`.gitignore`). Analogia: a bancada separada para cada carro, com as peças
+daquele modelo.
+
+### Dígitos Unicode e `re.ASCII`
+
+No Python, `\d` aceita qualquer dígito Unicode (por exemplo `１`, de largura cheia), não só 0–9. Sem `re.ASCII`, a
+Lambda aceitaria um CPF que o `TaxId` do Java recusa, e as duas pontas divergiriam. Lição: validação replicada em duas
+linguagens precisa de testes com casos de borda das duas.
+
+### Integração `AWS_PROXY` e rota do HTTP API
+
+A **rota** (`POST /auth/customer`) diz qual pedido o Gateway aceita; a **integração** diz para onde ele vai. Em
+`AWS_PROXY` o Gateway entrega o pedido inteiro à Lambda (corpo, cabeçalhos) e devolve a resposta dela sem mexer;
+o formato `2.0` é o evento enxuto do HTTP API. A permissão de invocação (ver
+[Resource-based policy](#resource-based-policy-lambda-add-permission)) fica restrita a esta API, método e caminho.
+Analogia: a recepção (rota) e o encaminhamento ao mecânico certo (integração)
+([`terraform/main.tf`](https://github.com/workshop-ms-soat17/workshop-auth-lambda)).
+
+### Pacote da Lambda: dependências para a plataforma de destino
+
+A Lambda roda em Linux x86_64; o PC é Windows. `pip install --target --platform manylinux2014_x86_64 --only-binary`
+baixa as bibliotecas **para a Lambda**, não para quem empacota, e recusa qualquer coisa que precise compilar.
+`--no-compile` evita arquivos `.pyc` com data, para o zip só mudar quando o código muda (e o Terraform não publicar
+versão nova à toa). Analogia: comprar a peça do modelo do carro do cliente, não a do carro do mecânico
+([`scripts/build-package.sh`](https://github.com/workshop-ms-soat17/workshop-auth-lambda)).
+
+### Forçar ambientes novos ao rotacionar um segredo em cache
+
+Se a função guarda o segredo em memória, trocar o valor no SSM não basta: ambientes quentes seguem com o antigo. Pôr a
+**versão** do parâmetro numa variável de ambiente faz a rotação mudar a configuração da função, e a AWS descarta os
+ambientes antigos. Analogia: trocar o segredo do cofre e também recolher os bilhetes com a senha velha.
+
+### Injeção de SQL: parâmetro `?` para valores, lista permitida para nomes
+
+O `?` (*prepared statement*) não esconde o dado: ele **separa dado de código**. O comando chega fechado ao banco e o
+valor entra só como texto, então `abc'; DROP ...` vira uma senha estranha, nunca um comando. O `?` só serve para
+**valores**; nomes de schema/tabela fazem parte da estrutura e precisam ser concatenados, por isso passam antes por uma
+lista do que é permitido (`[A-Za-z0-9_]`), sem crase, aspas ou `;`. Analogia: o campo "observações do cliente" da
+ficha nunca vira ordem para o mecânico
+([`CustomerAuthReaderCallback`](../../src/main/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/persistence/CustomerAuthReaderCallback.java)).
+
+### Canal lateral de tempo (*timing*)
+
+Informação que vaza pelo **tempo** de resposta, e não pela resposta. Se CPF desconhecido e cliente inativo tivessem o
+mesmo 401, mas um deles respondesse sem ir ao banco, o atacante cronometraria e voltaria a enumerar CPFs. Por isso os
+dois fazem a mesma consulta e só depois o código decide. Analogia: o atendente que diz "não posso informar" nos dois
+casos, mas num deles vai até o arquivo
+([`src/auth/handler.py`](https://github.com/workshop-ms-soat17/workshop-auth-lambda)).
+
+### Erro engolido (`|| true`)
+
+`|| true` faz o script seguir mesmo se o comando falhar. Serve quando a falha é esperada, mas esconde também as outras:
+o `destroy` dizia "segredo removido" até com credencial vencida. O certo é tolerar só o erro esperado
+(`ParameterNotFound`) e falhar no resto. Analogia: marcar "peça devolvida" na ficha sem conferir a prateleira.
+
+### Teste de carga de dentro do cluster
+Um pod temporário do k6 chama o Service direto, sem passar pelo API Gateway. Pela porta da frente, o limite de
+requisições responderia `429` e a aplicação nunca sentiria a carga. Na oficina: para testar quantos carros os mecânicos
+aguentam, colocam-se carros direto no pátio, porque a recepção só deixa entrar alguns por minuto. Usado em
+[load-testing-hpa.md](../operations/load-testing-hpa.md#na-aws).
+
+### Smoke test que espera um erro (`401`)
+
+O sucesso de um teste pode ser uma resposta de erro, se ela só existir quando tudo funcionou. O `401` da Lambda sai
+depois de ler o SSM e consultar o banco; o `400` sai **antes** da consulta, então não provaria o banco. Analogia: o
+atendente só diz "não achei seu cadastro" depois de abrir o arquivo
+([`terraform.yml`](https://github.com/workshop-ms-soat17/workshop-auth-lambda)).
+
+### Teste dependente de ordem
+
+Teste que só passa se rodar antes (ou depois) de outro, em geral por dividir dados fixos num banco compartilhado. O nosso
+passava no Windows e falhava no Linux, porque a ordem das classes muda. Rodar em ordem inversa ajuda a achar. Analogia:
+dois clientes com a mesma vaga marcada; só dá problema quando o outro chega primeiro
+([`CustomerAuthViewMigrationTest`](../../src/test/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/persistence/CustomerAuthViewMigrationTest.java)).
+
+### Autenticado x autorizado, e negar por padrão
+
+Autenticado = sabemos quem é; autorizado = pode fazer aquilo. Uma rota que exige só "estar autenticado" aceita qualquer
+papel. "Negar por padrão" é o contrário: rota sem regra fica fechada. Analogia: o crachá de visitante abre a portaria,
+não o caixa. Aqui: `/api/catalog-services` não tem regra própria no
+[`SecurityConfig`](../../src/main/java/br/com/fiap/workshop_management_system/identity/SecurityConfig.java) e aceita até
+um cliente ([CP10](../features/identity/customer-cpf-authentication/implementation-plan.md)).
+
+### Checagem de posse (e a falha IDOR)
+
+Conferir se o recurso pedido pertence a quem pede, não só se o papel pode usar a rota. Sem ela existe a falha IDOR
+(*Insecure Direct Object Reference*): basta trocar o ID na URL para ver o dado de outra pessoa. Analogia: o balcão
+confere se a OS está no nome de quem pergunta. Recurso alheio responde `404`, não `403`, para não confirmar que existe.
+Aqui: [`customer-ownership-check`](../features/identity/customer-ownership-check/functional-spec.md).
+
+### Falha fechada (*fail closed*)
+
+Quando falta informação ou algo dá errado, o sistema nega o acesso em vez de liberar. Analogia: se o balcão não consegue
+confirmar de quem é a OS, ele não a mostra. Aqui: cliente sem vínculo ou papel desconhecido não acessa nada
+([technical-spec da `customer-ownership-check`](../features/identity/customer-ownership-check/technical-spec.md)).
+
+### Teste vermelho primeiro
+
+Escrever o teste antes da correção e vê-lo falhar pelo motivo esperado. Se ele nunca falhou, não há prova de que detecta
+o problema. Analogia: testar o alarme abrindo a porta antes de confiar nele. Aqui: o teste do catálogo recebeu `201` onde
+esperava `403`, e só então a regra foi criada
+([CP1](../features/identity/customer-ownership-check/implementation-plan.md)).
+
+### Teste de mutação (defeito plantado)
+
+Estragar o código de propósito e conferir se algum teste falha; depois, desfazer. Se nenhum falha, o teste não protege
+nada. Analogia: soltar um parafuso para ver se a inspeção percebe. Aqui foi feito à mão no `AccessScope`
+([CP2](../features/identity/customer-ownership-check/implementation-plan.md)); ferramentas como o PIT automatizam.
+
+### HMAC e ataque de repetição (*replay*)
+
+Assinatura calculada com a mensagem e um segredo que só os dois lados têm. Prova quem enviou e que nada mudou no caminho;
+não esconde o conteúdo. Analogia: o carimbo que só a oficina e o parceiro possuem. A hora entra na assinatura e vale 5
+minutos, para que uma mensagem copiada não seja reenviada depois (*replay*). Aqui: o gateway externo que decide orçamentos
+([ADR-007](../adr/ADR-007-external-gateway-hmac-authentication.md)).
+
+### Entrada única e lista de rotas publicadas
+
+Todo acesso externo passa por um só ponto, e ele só encaminha os caminhos listados; o resto recebe `404` ali mesmo.
+Analogia: a oficina fecha a porta lateral, e a recepção só leva o visitante aos setores da lista. Só vale se a porta
+lateral fechar de verdade, por isso a app perde o endereço público. Aqui:
+[`api-gateway-application-routing`](../features/platform/api-gateway-application-routing/functional-spec.md).
+
+### Log de acesso
+
+Uma linha por requisição, escrita por quem a recebe: quando, qual rota, resposta e duração. Analogia: o caderno da
+portaria, que anota quem passou, mas não o conteúdo da pasta. Parâmetros da URL ficam fora porque podem levar dado
+pessoal (a busca de cliente usa `?document=<CPF>`). Aqui: regras de registro da
+[`api-gateway-application-routing`](../features/platform/api-gateway-application-routing/functional-spec.md).
+
+### Target group
+
+Lista de destinos de um load balancer, com a verificação de saúde de cada um. Analogia: a escala de atendentes da
+recepção; quem não responde à chamada sai da fila. Aqui: os nodes na porta `30080`, atrás do NLB
+([technical-spec](../features/platform/api-gateway-application-routing/technical-spec.md)).
+
+### Security groups encadeados
+
+Regra que libera o acesso por **origem** (outro security group), não por IP: VPC Link → NLB → nodes. Analogia: cada porta
+só abre para o crachá do setor anterior. Se um IP muda, a regra continua valendo
+([technical-spec](../features/platform/api-gateway-application-routing/technical-spec.md)).
+
+### Workflow reutilizável (`workflow_call`)
+
+Workflow do GitHub Actions chamado por outros, como uma função. Analogia: uma ficha de revisão padrão usada por duas
+equipes. Aqui: testar e gerar a imagem, usado pelo `cd.yml` e pelo `cd-aws.yml`
+([technical-spec](../features/platform/api-gateway-application-routing/technical-spec.md)).
+
+### `ApplicationRunner` e o momento da readiness
+
+Código que o Spring executa depois de montar a aplicação e **antes** de declará-la pronta. Se falhar, a aplicação não
+sobe. Analogia: a troca da fechadura feita antes de abrir a oficina. Aqui: a troca da senha do `admin`
+([CP2](../features/platform/api-gateway-application-routing/implementation-plan.md)).
+
+### Provider simulado (`mock_provider`)
+
+Recurso do `terraform test` que finge ser a AWS: executa o código sem credencial e sem criar nada, para conferir o que
+seria pedido. Analogia: ensaiar a montagem com peças de papelão. Não prova que a AWS aceita, só que o pedido está certo.
+Aqui: [CP4](../features/platform/api-gateway-application-routing/implementation-plan.md).

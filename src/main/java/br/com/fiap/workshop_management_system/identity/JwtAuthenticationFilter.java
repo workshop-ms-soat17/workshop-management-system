@@ -46,8 +46,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 TokenClaims claims = tokenIssuer.parse(header.substring(BEARER_PREFIX.length()));
                 List<SimpleGrantedAuthority> authorities = List.of(new SimpleGrantedAuthority(claims.role().name()));
+                AuthenticatedPrincipal principal = new AuthenticatedPrincipal(
+                        claims.subjectId(), claims.subjectType(), claims.role(), claims.linkedDomainId());
                 UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(claims.userAccountId(), null, authorities);
+                        new UsernamePasswordAuthenticationToken(principal, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (InvalidTokenException invalidToken) {
                 // A missing/invalid/expired token is treated as unauthenticated, not a hard error here:

@@ -1,12 +1,17 @@
 name: CD AWS
 
-# Delivery to EKS in the AWS Academy Learner Lab (ADR-008, ADR-010; features kubernetes-infrastructure-delivery and
-# terraform-pipeline-delivery). Deploys only the application: the network, the cluster and the database belong to
-# the workshop-infra-k8s and workshop-infra-db repositories, which must be applied first in the current lab session.
-# Manual only for now: the automatic trigger on main and the smoke test through the API Gateway arrive with the
-# Gateway in phase 3, step 5 (terraform-pipeline-delivery, decision D20).
+# Delivery to EKS in the AWS Academy Learner Lab (ADR-008, ADR-009, ADR-010; features terraform-pipeline-delivery and
+# api-gateway-application-routing). Deploys only the application: the network, the cluster, the API Gateway and the
+# database belong to workshop-infra-k8s and workshop-infra-db, applied first in the current lab session.
+#
+#   push (main)        -> preflight -> build -> deploy   (automatic deploy of the protected branch)
+#   workflow_dispatch  -> preflight -> deploy            (from dev or main, with an image already published)
+#
 # GitHub lists a workflow_dispatch workflow only when the file is on the default branch (docs/operations/ci-cd.md).
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       image_sha:
@@ -17,8 +22,7 @@ on:
 permissions:
   contents: read
 
-# Never cancel a running deploy: an interrupted rollout leaves the runner IP allowed in the load balancer (the
-# revoke step is skipped on cancel). A second dispatch waits for the first one instead.
+# Never cancel a running deploy; a second run waits for the first one instead.
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
@@ -28,6 +32,11 @@ env:
   IMAGE_NAME: workshop-management-system
   CLUSTER_NAME: workshop
   NAMESPACE: workshop
+  HTTP_API_NAME: workshop-hml
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  AWS_DEFAULT_REGION: ${{ vars.AWS_REGION }}
+  # Passed through env, never interpolated into a script, so the input cannot inject shell commands.
+  IMAGE_SHA: ${{ inputs.image_sha || github.sha }}
 
 defaults:
   run:
@@ -35,12 +44,12 @@ defaults:
     shell: bash
 
 jobs:
-  deploy-aws:
-    name: Deploy to EKS and smoke test
+  # Runs before the build so that a lab that is off, or a missing secret, fails in seconds and changes nothing.
+  preflight:
+    name: Check environment
     runs-on: ubuntu-24.04
-    # Rollout, load balancer DNS and smoke test; the measured green run took ~2 minutes without the database.
-    timeout-minutes: 20
-    # Accepts only dev and main; holds the application secrets and AWS_ALLOWED_CIDR (ADR-010).
+    timeout-minutes: 5
+    # Accepts only dev and main; holds the application secrets (ADR-010).
     environment: hml
     env:
       # Lab session credentials (expire with the session), stored once per session as organization secrets for the
@@ -48,34 +57,26 @@ jobs:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
-      AWS_REGION: ${{ vars.AWS_REGION }}
-      AWS_DEFAULT_REGION: ${{ vars.AWS_REGION }}
-      # A secret, not a variable: GitHub prints every env value at the top of each step, and only secrets are masked.
-      # As a variable, the developer IP appeared in the public logs of the phase 2 fork (CP8 security review).
-      AWS_ALLOWED_CIDR: ${{ secrets.AWS_ALLOWED_CIDR }}
-      # Passed through env, never interpolated into a script, so the input cannot inject shell commands.
-      IMAGE_SHA: ${{ inputs.image_sha || github.sha }}
 
     steps:
-      - name: Check out repository
-        # actions/checkout v6.0.2
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
-        with:
-          persist-credentials: false
-
-      - name: Validate inputs
+      # The same rules the application enforces on startup, checked here so nothing is deployed with a bad value.
+      - name: Validate inputs and secrets
+        env:
+          ADMIN_PASSWORD: ${{ secrets.APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD }}
+          CUSTOMER_AUTH_SECRET: ${{ secrets.APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET }}
         run: |
           [[ "$IMAGE_SHA" =~ ^[0-9a-f]{40}$ ]] \
             || { echo "::error::image_sha must be a full 40-character commit SHA"; exit 1; }
-          # Fail-safe: only a single address may reach the bootstrap admin, never 0.0.0.0/0 or a wide range.
-          [[ "$AWS_ALLOWED_CIDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/32$ ]] \
-            || { echo "::error::AWS_ALLOWED_CIDR must be a single IPv4 address with /32"; exit 1; }
-          image="${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE_NAME}:${IMAGE_SHA}"
-          echo "IMAGE=${image}" >> "$GITHUB_ENV"
+          # The length alone already refuses the password published in the migration.
+          [[ "$ADMIN_PASSWORD" =~ ^[A-Za-z0-9]{16,72}$ ]] || {
+            echo "::error::APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD (hml environment) must have 16 to 72 letters and digits"
+            exit 1
+          }
+          test -n "$CUSTOMER_AUTH_SECRET" \
+            || { echo "::error::Secret APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET missing in the hml environment"; exit 1; }
 
-      # Fails fast and explicitly when the session credentials expired. The caller output is discarded (in the
-      # Learner Lab the session ARN carries the account number and the student e-mail), and the account number is
-      # masked because update-kubeconfig prints the cluster ARN, which contains it.
+      # The caller output is discarded (in the Learner Lab the session ARN carries the account number and the student
+      # e-mail), and the account number is masked because update-kubeconfig prints the cluster ARN.
       - name: Check AWS credentials
         run: |
           aws sts get-caller-identity > /dev/null 2>&1 || {
@@ -85,27 +86,79 @@ jobs:
           account=$(aws sts get-caller-identity --query Account --output text)
           echo "::add-mask::${account}"
 
-      - name: Check preconditions
+      - name: Check infrastructure
         run: |
           aws eks describe-cluster --name "$CLUSTER_NAME" --query cluster.status --output text \
             || { echo "::error::EKS cluster not found: apply workshop-infra-k8s in this lab session first"; exit 1; }
-          # The package is public, so an anonymous manifest check proves the pods will be able to pull it.
-          docker manifest inspect "$IMAGE" > /dev/null \
-            || { echo "::error::Image $IMAGE not found: wait for the cd.yml run of that commit"; exit 1; }
-
-      - name: Configure kubectl
-        id: kubeconfig
-        run: aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
-
-      # The namespace and the workshop-db ConfigMap/Secret consumed by the overlay belong to workshop-infra-db.
-      - name: Check database contract
-        run: |
+          api_id=$(aws apigatewayv2 get-apis --query "Items[?Name=='${HTTP_API_NAME}'].ApiId | [0]" --output text)
+          routes=$(aws apigatewayv2 get-routes --api-id "$api_id" --query 'Items[].RouteKey' --output text || true)
+          grep -qF 'ANY /api/{proxy+}' <<< "$routes" || {
+            echo "::error::The API Gateway has no route to the application: apply workshop-infra-k8s first"
+            exit 1
+          }
+          # The namespace and the workshop-db ConfigMap/Secret consumed by the overlay belong to workshop-infra-db.
+          aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
           kubectl get configmap workshop-db -n "$NAMESPACE" > /dev/null 2>&1 \
             || { echo "::error::ConfigMap workshop-db not found: apply workshop-infra-db first"; exit 1; }
+
+      # On main the image does not exist yet: the next job builds it. The package is public, so an anonymous manifest
+      # check proves the pods will be able to pull it.
+      - name: Check published image
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          image="${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE_NAME}:${IMAGE_SHA}"
+          docker manifest inspect "$image" > /dev/null \
+            || { echo "::error::Image $image not found: wait for the cd.yml run of that commit"; exit 1; }
+
+  # The merge commit of main has no image: cd.yml publishes only the commits of dev (D3).
+  build:
+    name: Build image
+    needs: preflight
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/build-image.yml
+    permissions:
+      contents: read
+      packages: write
+
+  deploy:
+    name: Deploy to EKS and smoke test
+    needs: [preflight, build]
+    # "build" is skipped in a manual run, and a skipped dependency would skip this job without an explicit condition.
+    if: >-
+      ${{ !cancelled() && needs.preflight.result == 'success'
+      && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: hml
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+
+    steps:
+      - name: Check out repository
+        # actions/checkout v6.0.2
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+
+      # Every job runs on a new machine, so the mask and the kubeconfig of the preflight do not exist here.
+      - name: Configure kubectl
+        id: kubeconfig
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text 2> /dev/null) || {
+            echo "::error::Lab credentials expired during the run: update the organization secrets and run it again"
+            exit 1
+          }
+          echo "::add-mask::${account}"
+          aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
+          echo "IMAGE=${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE_NAME}:${IMAGE_SHA}" >> "$GITHUB_ENV"
 
       - name: Write application secrets
         env:
           APP_SECURITY_JWT_SECRET: ${{ secrets.APP_SECURITY_JWT_SECRET }}
+          APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET: ${{ secrets.APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET }}
+          APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD }}
           APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET: ${{ secrets.APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET }}
           NEW_RELIC_LICENSE_KEY: ${{ secrets.NEW_RELIC_LICENSE_KEY }}
           NEW_RELIC_OTLP_ENDPOINT: ${{ vars.NEW_RELIC_OTLP_ENDPOINT || 'https://otlp.nr-data.net' }}
@@ -114,6 +167,8 @@ jobs:
           {
             echo "SUPPLIER_API_KEY="
             echo "APP_SECURITY_JWT_SECRET=${APP_SECURITY_JWT_SECRET}"
+            echo "APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET=${APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET}"
+            echo "APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD=${APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD}"
             echo "APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET=${APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET}"
             echo "SPRING_MAIL_USERNAME="
             echo "SPRING_MAIL_PASSWORD="
@@ -142,19 +197,9 @@ jobs:
             } >> k8s/overlays/aws/secrets.env
           fi
 
-      # The runner reaches the load balancer from its own public IP, outside AWS_ALLOWED_CIDR. That /32 is opened
-      # here and closed again by "Revoke runner access", which runs even when the smoke test fails.
       - name: Deploy application
-        id: deploy
         working-directory: k8s/overlays/aws
         run: |
-          runner_ip=$(curl -sSf --retry 3 https://checkip.amazonaws.com | tr -d '[:space:]')
-          [[ "$runner_ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] \
-            || { echo "::error::Could not resolve the runner IP"; exit 1; }
-          printf '%s\n' \
-            "apiVersion: v1" "kind: Service" "metadata:" "  name: workshop-app" "spec:" \
-            "  loadBalancerSourceRanges:" "    - ${AWS_ALLOWED_CIDR}" "    - ${runner_ip}/32" > allowed-cidr.yaml
-
           # Created outside Kustomize (mounted by the supplier simulator); forgetting it in the first manual deploy
           # left WireMock in ContainerCreating with FailedMount (CP8 incident).
           kubectl create configmap supplier-simulator-mappings -n "$NAMESPACE" \
@@ -162,36 +207,47 @@ jobs:
           kustomize edit set image "workshop-management-system=${IMAGE}"
           # Server-side apply does not copy the Secret into the last-applied-configuration annotation (CP5 finding).
           kubectl apply -k . --server-side
-
-      - name: Smoke test
-        run: |
           kubectl rollout status deployment/workshop-app -n "$NAMESPACE" --timeout=300s
 
-          host=""
-          for _ in $(seq 1 30); do
-            host=$(kubectl get service workshop-app -n "$NAMESPACE" \
-              -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
-            test -n "$host" && break
-            sleep 10
-          done
-          test -n "$host" || { echo "::error::The load balancer got no hostname in 5 minutes"; exit 1; }
-          base="http://${host}"
-          echo "Load balancer: ${base}"
+      # Through the API Gateway, the same address the users call; the application has no other public one.
+      - name: Smoke test
+        env:
+          ADMIN_PASSWORD: ${{ secrets.APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD }}
+        run: |
+          base=$(aws apigatewayv2 get-apis --query "Items[?Name=='${HTTP_API_NAME}'].ApiEndpoint | [0]" --output text)
+          [[ "$base" == https://* ]] || { echo "::error::API Gateway endpoint not found"; exit 1; }
+          echo "API Gateway: ${base}"
 
-          # A new load balancer needs a few minutes until its DNS name resolves and its instances pass the health
-          # check; until then curl fails with "could not resolve host" or a reset, so retry instead of failing.
-          curl -sSf --retry 30 --retry-delay 10 --retry-all-errors --max-time 5 \
-            "${base}/actuator/health/readiness" | grep -q '"UP"'
+          expect() {
+            test "$2" = "$3" || { echo "::error::$1: expected $2, got $3"; exit 1; }
+            echo "$1: $3"
+          }
+          # The password goes through stdin, never through the command line.
+          login() {
+            jq -n '{username: "admin", password: env.LOGIN_PASSWORD}' \
+              | curl -sS --max-time 35 -X POST "${base}/api/auth/login" -H 'Content-Type: application/json' -d @- "$@"
+          }
 
-          token=$(curl -sSf -X POST "${base}/api/auth/login" \
-            -H 'Content-Type: application/json' \
-            -d '{"username":"admin","password":"changeme123"}' | jq -r '.token')
+          # The load balancer needs two good health checks before it sends traffic; until then the answer is 5xx.
+          curl -sSf --retry 30 --retry-delay 10 --retry-all-errors --max-time 35 "${base}/health" | grep -q '"UP"'
+          echo "Health through the API Gateway: UP"
+
+          token=$(LOGIN_PASSWORD="$ADMIN_PASSWORD" login -f | jq -r '.token')
           test -n "$token" && test "$token" != "null"
           echo "::add-mask::$token"
+          echo "Admin login with the environment password: 200"
 
-          status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+          # The password published in the migration must be dead in any environment reachable from the internet.
+          status=$(LOGIN_PASSWORD="changeme123" login -o /dev/null -w '%{http_code}')
+          expect "Admin login with the published password" 401 "$status"
+
+          status=$(curl -sS --max-time 35 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
             "${base}/api/service-orders")
-          test "$status" = "200"
+          expect "Authenticated query" 200 "$status"
+
+          status=$(curl -sS --max-time 35 -o /dev/null -w '%{http_code}' "${base}/actuator/health")
+          expect "Unpublished path" 404 "$status"
+
           echo "Smoke test passed for $IMAGE at ${base}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Without a kubeconfig, kubectl falls back to localhost:8080 and only prints connection errors.
@@ -202,18 +258,3 @@ jobs:
           kubectl describe deployment/workshop-app -n "$NAMESPACE" || true
           kubectl describe pods -n "$NAMESPACE" -l app.kubernetes.io/name=workshop-app || true
           kubectl logs -n "$NAMESPACE" deployment/workshop-app --tail=200 || true
-
-      # Runs after success, failure or a failed deploy step; only a cancelled job skips it (then rerun the workflow
-      # or apply the overlay manually before using the environment).
-      - name: Revoke runner access
-        if: ${{ always() && steps.deploy.outcome != 'skipped' }}
-        working-directory: k8s/overlays/aws
-        run: |
-          printf '%s\n' \
-            "apiVersion: v1" "kind: Service" "metadata:" "  name: workshop-app" "spec:" \
-            "  loadBalancerSourceRanges:" "    - ${AWS_ALLOWED_CIDR}" > allowed-cidr.yaml
-          kubectl apply -k . --server-side
-          # Compared, never printed: the logs of a public fork must not show the developer IP.
-          ranges=$(kubectl get service workshop-app -n "$NAMESPACE" -o jsonpath='{.spec.loadBalancerSourceRanges}')
-          test "$ranges" = "[\"${AWS_ALLOWED_CIDR}\"]" || { echo "::error::Runner IP still allowed"; exit 1; }
-          echo "Runner access revoked: only AWS_ALLOWED_CIDR remains"

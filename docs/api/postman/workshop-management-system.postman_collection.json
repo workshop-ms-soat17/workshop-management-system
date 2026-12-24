@@ -36,6 +36,16 @@
     { "key": "metricFrom", "value": "" },
     { "key": "metricTo", "value": "" },
     { "key": "authToken", "value": "" },
+    { "key": "adminPassword", "value": "changeme123" },
+    { "key": "authBaseUrl", "value": "{{baseUrl}}" },
+    { "key": "cpf", "value": "{{customerTaxId}}" },
+    { "key": "customerToken", "value": "" },
+    { "key": "ownerCustomerUsername", "value": "" },
+    { "key": "ownerCustomerToken", "value": "" },
+    { "key": "otherCustomerId", "value": "" },
+    { "key": "otherCustomerUsername", "value": "" },
+    { "key": "otherCustomerToken", "value": "" },
+    { "key": "customerAccountPassword", "value": "" },
     { "key": "intakeCustomerTaxId", "value": "" },
     { "key": "intakeLicensePlate", "value": "" },
     { "key": "intakeReceivedLicensePlate", "value": "" },
@@ -137,7 +147,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"changeme123\"\n}"
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"{{adminPassword}}\"\n}"
             },
             "url": "{{baseUrl}}/api/auth/login"
           }
@@ -149,7 +159,8 @@
               "listen": "prerequest",
               "script": {
                 "exec": [
-                  "pm.collectionVariables.set('newManagerUsername', 'manager.new.' + Date.now());"
+                  "pm.collectionVariables.set('newManagerUsername', 'manager.new.' + Date.now());",
+                  "pm.variables.set('newManagerPassword', pm.variables.replaceIn('{{$guid}}'));"
                 ]
               }
             },
@@ -178,10 +189,10 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"{{newManagerUsername}}\",\n  \"password\": \"changeme123\",\n  \"role\": \"MANAGER\"\n}"
+              "raw": "{\n  \"username\": \"{{newManagerUsername}}\",\n  \"password\": \"{{newManagerPassword}}\",\n  \"role\": \"MANAGER\"\n}"
             },
             "url": "{{baseUrl}}/api/auth/users",
-            "description": "The pre-request script generates a fresh username on every run (Date.now() suffix) so the request can be repeated (e.g. via Newman) against the same database without a 409 USERNAME_ALREADY_EXISTS conflict."
+            "description": "The pre-request script generates a fresh username and a random password on every run (Date.now() suffix) so the request can be repeated (e.g. via Newman) against the same database without a 409 USERNAME_ALREADY_EXISTS conflict."
           }
         }
       ]
@@ -1367,6 +1378,402 @@
           }
         },
         {
+          "name": "Customer ownership",
+          "description": "Posse do cliente: com contas CUSTOMER, só o dono vê o status da OS e o orçamento; outro cliente recebe 404, como se o ID não existisse. Também confere que cliente não altera o catálogo. Execute depois de Generate estimate e antes de Decide estimate lines: se a decisão do outro cliente tivesse efeito, a decisão seguinte falharia. Passo a passo em docs/api/manual-testing.md.",
+          "item": [
+            {
+              "name": "Create owner customer account",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "pm.collectionVariables.set('ownerCustomerUsername', 'customer.owner.' + Date.now());",
+                      "pm.environment.set('ownerCustomerUsername', 'customer.owner.' + Date.now());",
+                      "pm.collectionVariables.set('customerAccountPassword', pm.variables.replaceIn('{{$guid}}'));",
+                      "pm.environment.set('customerAccountPassword', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                      "pm.test('Account has the CUSTOMER role', function () {",
+                      "    pm.expect(pm.response.json().role).to.eql('CUSTOMER');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"{{ownerCustomerUsername}}\",\n  \"password\": \"{{customerAccountPassword}}\",\n  \"role\": \"CUSTOMER\",\n  \"linkedDomainId\": \"{{customerId}}\"\n}"
+                },
+                "url": "{{baseUrl}}/api/auth/users",
+                "description": "Conta vinculada ao cliente criado por Create customer, dono da OS. Usuário e senha são gerados a cada execução."
+              }
+            },
+            {
+              "name": "Create other customer account",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "pm.collectionVariables.set('otherCustomerUsername', 'customer.other.' + Date.now());",
+                      "pm.environment.set('otherCustomerUsername', 'customer.other.' + Date.now());",
+                      "pm.collectionVariables.set('otherCustomerId', pm.variables.replaceIn('{{$guid}}'));",
+                      "pm.environment.set('otherCustomerId', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                      "pm.test('Account has the CUSTOMER role', function () {",
+                      "    pm.expect(pm.response.json().role).to.eql('CUSTOMER');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"{{otherCustomerUsername}}\",\n  \"password\": \"{{customerAccountPassword}}\",\n  \"role\": \"CUSTOMER\",\n  \"linkedDomainId\": \"{{otherCustomerId}}\"\n}"
+                },
+                "url": "{{baseUrl}}/api/auth/users",
+                "description": "Conta vinculada a um ID aleatório: não é dona de nenhuma OS."
+              }
+            },
+            {
+              "name": "Sign in as owner customer",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "const token = pm.response.json().token;",
+                      "pm.test('Response includes a non-empty token', function () {",
+                      "    pm.expect(token).to.be.a('string').and.not.empty;",
+                      "});",
+                      "pm.collectionVariables.set('ownerCustomerToken', token);",
+                      "pm.environment.set('ownerCustomerToken', token);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"{{ownerCustomerUsername}}\",\n  \"password\": \"{{customerAccountPassword}}\"\n}"
+                },
+                "url": "{{baseUrl}}/api/auth/login"
+              }
+            },
+            {
+              "name": "Sign in as other customer",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "const token = pm.response.json().token;",
+                      "pm.test('Response includes a non-empty token', function () {",
+                      "    pm.expect(token).to.be.a('string').and.not.empty;",
+                      "});",
+                      "pm.collectionVariables.set('otherCustomerToken', token);",
+                      "pm.environment.set('otherCustomerToken', token);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"{{otherCustomerUsername}}\",\n  \"password\": \"{{customerAccountPassword}}\"\n}"
+                },
+                "url": "{{baseUrl}}/api/auth/login"
+              }
+            },
+            {
+              "name": "Get service order status as owner",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Response is the requested service order', function () {",
+                      "    pm.expect(pm.response.json().id).to.eql(pm.variables.get('serviceOrderId'));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{ownerCustomerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "url": "{{baseUrl}}/api/service-orders/{{serviceOrderId}}/status"
+              }
+            },
+            {
+              "name": "Get estimate as owner",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Response is the requested estimate', function () {",
+                      "    pm.expect(pm.response.json().id).to.eql(pm.variables.get('estimateId'));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{ownerCustomerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "url": "{{baseUrl}}/api/estimates/{{estimateId}}"
+              }
+            },
+            {
+              "name": "Get service order status as other customer (expect 404)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                      "pm.test('Answer is the same as for an unknown ID', function () {",
+                      "    pm.expect(pm.response.json()).to.eql({ code: 'NOT_FOUND', message: 'ServiceOrder not found: ' + pm.variables.get('serviceOrderId') });",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{otherCustomerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "url": "{{baseUrl}}/api/service-orders/{{serviceOrderId}}/status"
+              }
+            },
+            {
+              "name": "Get estimate as other customer (expect 404)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                      "pm.test('Answer is the same as for an unknown ID', function () {",
+                      "    pm.expect(pm.response.json()).to.eql({ code: 'NOT_FOUND', message: 'Estimate not found: ' + pm.variables.get('estimateId') });",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{otherCustomerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "url": "{{baseUrl}}/api/estimates/{{estimateId}}"
+              }
+            },
+            {
+              "name": "Decide estimate lines as other customer (expect 404)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                      "pm.test('Answer is the same as for an unknown ID', function () {",
+                      "    pm.expect(pm.response.json()).to.eql({ code: 'NOT_FOUND', message: 'Estimate not found: ' + pm.variables.get('estimateId') });",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{otherCustomerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"decisions\": [\n    { \"serviceExecutionId\": \"{{executionId}}\", \"decision\": \"APPROVED\" }\n  ]\n}"
+                },
+                "url": "{{baseUrl}}/api/estimates/{{estimateId}}/decisions"
+              }
+            },
+            {
+              "name": "Update catalog service base price as owner customer (expect 403)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 403', function () { pm.response.to.have.status(403); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{ownerCustomerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"basePrice\": { \"value\": 1.00, \"currency\": \"BRL\" }\n}"
+                },
+                "url": "{{baseUrl}}/api/catalog-services/{{catalogServiceId}}/base-price"
+              }
+            },
+            {
+              "name": "Create catalog service as other customer (expect 403)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 403', function () { pm.response.to.have.status(403); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{otherCustomerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Not allowed\",\n  \"basePrice\": { \"value\": 1.00, \"currency\": \"BRL\" }\n}"
+                },
+                "url": "{{baseUrl}}/api/catalog-services"
+              }
+            }
+          ]
+        },
+        {
           "name": "Decide estimate lines",
           "event": [
             {
@@ -2175,6 +2582,347 @@
       "name": "Isolated (run manually, not part of the full-collection E2E run)",
       "description": "Estas requisições arquivam/desativam recursos usados pelas demais pastas ou só se aplicam a um estado condicional. Rodar a collection inteira via Collection Runner/Newman do início ao fim NÃO deve incluir esta pasta; execute cada item aqui manualmente e isoladamente, quando necessário.",
       "item": [
+        {
+          "name": "API Gateway (AWS only)",
+          "description": "O que o API Gateway acrescenta na AWS: rota de saúde, caminhos não publicados, identificador da requisição e senha do admin própria do ambiente. No Docker Compose e no kind não há Gateway, e os testes falham de propósito. Resultados esperados em docs/api/manual-testing.md.",
+          "item": [
+            {
+              "name": "Health through the API Gateway",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Only the aggregated status is exposed', function () {",
+                      "    pm.expect(pm.response.json()).to.eql({ status: 'UP' });",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/health",
+                "description": "Rota do monitor de disponibilidade: o Gateway a encaminha para a readiness da aplicação, que inclui o banco."
+              }
+            },
+            {
+              "name": "Unpublished path (expect 404)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/v3/api-docs",
+                "description": "O Gateway só encaminha /auth/customer, /api/** e /health. O contrato OpenAPI continua acessível só localmente ou por port-forward."
+              }
+            },
+            {
+              "name": "Sign in with the published admin password (expect 401)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"changeme123\"\n}"
+                },
+                "url": "{{baseUrl}}/api/auth/login",
+                "description": "A senha que a migration publica no repositório não pode funcionar na AWS."
+              }
+            },
+            {
+              "name": "Forged request ID is not echoed (expect 401)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('The API Gateway returns its own request ID', function () {",
+                      "    const requestId = pm.response.headers.get('apigw-requestid');",
+                      "    pm.expect(requestId).to.be.a('string').and.not.empty;",
+                      "    pm.expect(requestId).to.not.eql('forged-by-the-caller');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Request-Id",
+                    "value": "forged-by-the-caller"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/service-orders",
+                "description": "O valor de apigw-requestid localiza a chamada no log de acesso (/aws/apigateway/workshop-hml)."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer sign-in by CPF (AWS only)",
+          "description": "Login do cliente por CPF: HTTP API Gateway + Lambda (repositório workshop-auth-lambda), sem conta de usuário. Só existe na AWS: o endereço é o mesmo da aplicação, porque authBaseUrl acompanha baseUrl. Ordem, pré-requisitos e resultados esperados em docs/api/manual-testing.md.",
+          "item": [
+            {
+              "name": "Sign in customer by CPF",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "const body = pm.response.json();",
+                      "pm.test('Response includes a CUSTOMER token', function () {",
+                      "    pm.expect(body.token).to.be.a('string').and.not.empty;",
+                      "    pm.expect(body.role).to.eql('CUSTOMER');",
+                      "    pm.expect(body.expiresAt).to.match(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/);",
+                      "});",
+                      "pm.collectionVariables.set('customerToken', body.token);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cpf\": \"{{cpf}}\"\n}"
+                },
+                "url": "{{authBaseUrl}}/auth/customer",
+                "description": "Troca o CPF de um cliente ativo por um JWT de papel CUSTOMER, válido por 15 minutos, e grava customerToken. Por padrão, cpf aponta para customerTaxId, o CPF gerado por \"Create customer\". Use só CPFs gerados. 503 = banco ou SSM indisponível, ou a aplicação ainda não criou a view."
+              }
+            },
+            {
+              "name": "Sign in with invalid CPF (expect 400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                      "pm.test('Error code is INVALID_CPF', function () {",
+                      "    pm.expect(pm.response.json().code).to.eql('INVALID_CPF');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cpf\": \"12345678900\"\n}"
+                },
+                "url": "{{authBaseUrl}}/auth/customer",
+                "description": "Dígitos verificadores errados: a Lambda recusa antes de consultar o banco."
+              }
+            },
+            {
+              "name": "Sign in with unknown CPF (expect 401)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "// Checksum-valid CPF that was never registered: reaches the database and finds nothing.",
+                      "function checkDigit(digits) {",
+                      "    const sum = digits.reduce((acc, digit, index) => acc + digit * (digits.length + 1 - index), 0);",
+                      "    const remainder = sum % 11;",
+                      "    return remainder < 2 ? 0 : 11 - remainder;",
+                      "}",
+                      "let digits;",
+                      "do {",
+                      "    digits = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));",
+                      "} while (new Set(digits).size === 1);",
+                      "digits.push(checkDigit(digits));",
+                      "digits.push(checkDigit(digits));",
+                      "pm.variables.set('unknownCpf', digits.join(''));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Error code is CUSTOMER_AUTHENTICATION_FAILED', function () {",
+                      "    pm.expect(pm.response.json().code).to.eql('CUSTOMER_AUTHENTICATION_FAILED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cpf\": \"{{unknownCpf}}\"\n}"
+                },
+                "url": "{{authBaseUrl}}/auth/customer",
+                "description": "CPF válido e sem cadastro, gerado a cada envio. Um cliente arquivado recebe a mesma resposta, para a API não revelar quais CPFs existem."
+              }
+            },
+            {
+              "name": "Get service order status as customer",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Response is the requested service order', function () {",
+                      "    pm.expect(pm.response.json().id).to.eql(pm.variables.get('serviceOrderId'));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{customerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/service-orders/{{serviceOrderId}}/status",
+                "description": "Usa customerToken no lugar de authToken: prova que a aplicação aceita o token emitido pela Lambda. 401 = token vencido (15 minutos) ou segredos diferentes nos dois environments hml."
+              }
+            },
+            {
+              "name": "Get estimate as customer",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Response is the requested estimate', function () {",
+                      "    pm.expect(pm.response.json().id).to.eql(pm.variables.get('estimateId'));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{customerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/estimates/{{estimateId}}",
+                "description": "Exige um orçamento gerado (passo \"Generate estimate\" do roteiro principal)."
+              }
+            },
+            {
+              "name": "List customers as customer (expect 403)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Status code is 403', function () { pm.response.to.have.status(403); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{customerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/customers",
+                "description": "O token é válido, mas o papel CUSTOMER não tem permissão na rota administrativa."
+              }
+            }
+          ]
+        },
         {
           "name": "Decide estimate lines via external gateway (HMAC)",
           "event": [

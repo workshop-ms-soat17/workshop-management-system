@@ -40,6 +40,8 @@ cria nem altera tabelas sozinha.
 | Variável | Padrão da aplicação | Observação |
 | --- | --- | --- |
 | `APP_SECURITY_JWT_SECRET` | valor fixo de desenvolvimento | **Trocar em qualquer ambiente real.** Mínimo de 32 bytes |
+| `APP_SECURITY_CUSTOMER_AUTH_JWT_SECRET` | valor fixo de desenvolvimento | Segredo do emissor `workshop-customer-auth` (Lambda de CPF). Mínimo de 32 bytes e **diferente** de `APP_SECURITY_JWT_SECRET`, senão a aplicação não sobe. Mesmo valor do `CUSTOMER_AUTH_JWT_SECRET` do `workshop-auth-lambda` |
+| `APP_CUSTOMER_AUTH_DB_READER_PASSWORD` | vazio | Senha do usuário MySQL somente-leitura da Lambda, gerada pelo `workshop-infra-db` (Secret `workshop-db`). Vazio = a aplicação não cria o usuário |
 | `APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET` | valor fixo de desenvolvimento | **Trocar em qualquer ambiente real.** Deve ser igual à variável `estimateGatewaySecret` da collection Postman |
 | `APP_SECURITY_ESTIMATE_GATEWAY_TIMESTAMP_TOLERANCE_SECONDS` | `300` | Janela aceita para o timestamp da assinatura HMAC |
 | `APP_SECURITY_ESTIMATE_GATEWAY_MAX_BODY_BYTES` | `65536` | Tamanho máximo do corpo assinado |
