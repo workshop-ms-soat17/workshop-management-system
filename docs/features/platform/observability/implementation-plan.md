@@ -170,6 +170,21 @@ na conta do New Relic continua pendente.
   `K8sContainerSample` nem resultados de `workshop-hml-health` nos últimos sete dias.
   A verificação da aba de infraestrutura continua pendente em homologação.
 
+### Ensaio Kubernetes local em 24/12
+
+- O cluster kind 1.35 subiu com MySQL e metrics-server. A aplicação respondeu `UP` e
+  o roteiro criou duas OSs sintéticas e executou 90 consultas de status com HTTP 200.
+- O Helm instalou o `nri-bundle` 9.0.3 com o nome `workshop-local`. O NerdGraph confirmou
+  amostras de nó e de CPU, memória e readiness para a aplicação, o MySQL, o Mailpit e
+  o simulador de fornecedor. Na amostra que inclui a inicialização, a aplicação registrou
+  aproximadamente 0,395 core e 373,5 MiB em média. O último valor de readiness era 1.
+- O coletor enviou readiness numérico (0/1). A consulta anterior, que aceitava apenas
+  `true`, dava zero mesmo após um pod ficar pronto. O painel passou a aceitar 1 e `true`
+  e a excluir amostras sem o atributo. As consultas de CPU e memória passaram a incluir
+  o StatefulSet MySQL. As três consultas foram conferidas no NerdGraph com o filtro local.
+- O painel de entrega continua associado a `workshop-hml`. O ensaio do EKS e o uptime
+  externo aguardam a sessão AWS Academy.
+
 ## Revisão de segurança
 
 Na implementação local, o appender exporta somente loggers de telemetria operacional

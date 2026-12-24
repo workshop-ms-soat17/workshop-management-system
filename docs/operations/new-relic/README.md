@@ -33,8 +33,10 @@ Para atualizar o mesmo dashboard, use **Manage JSON** com a versão revisada do 
 - Na homologação, a página de infraestrutura espera que o nome do cluster na integração New Relic
   seja `workshop-hml`, o namespace seja `workshop` e o monitor de health seja
   `workshop-hml-health`. Os gráficos dessa página ficam vazios até a coleta correspondente ser ativada.
-  CPU e memória representam a média por contêiner de cada workload. O uptime considera as checagens
-  executadas durante o período selecionado.
+  CPU e memória representam a média por contêiner de cada workload, incluindo Deployments,
+  StatefulSets e DaemonSets. O uptime considera as checagens executadas durante o período selecionado.
+  O readiness considera apenas amostras com esse atributo disponível. No ensaio kind, o
+  `nri-bundle` publicou `isReady` como 0 ou 1. A consulta também aceita a forma booleana.
 
 As consultas HTTP e de OS foram conferidas na conta em execução local. A página de infraestrutura
 aguarda homologação. Para investigar uma série sem dados, execute a consulta no Query builder e
