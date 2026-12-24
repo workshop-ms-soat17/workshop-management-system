@@ -280,7 +280,7 @@
             "nrqlQueries": [
               {
                 "accountId": 8864629,
-                "query": "FROM Log SELECT uniqueCount(occurrenceId, precision: 50000) WHERE service.name = {{service}} AND event = 'service_order.processing_failed' AND integration IS NOT NULL FACET integration"
+                "query": "FROM Log SELECT uniqueCount(occurrenceId, precision: 50000) WHERE service.name = {{service}} AND event IN ('service_order.processing_failed', 'purchase_order.integration_failed') AND integration IS NOT NULL FACET integration"
               }
             ]
           },
@@ -322,7 +322,7 @@
             "nrqlQueries": [
               {
                 "accountId": 8864629,
-                "query": "FROM Log SELECT timestamp, occurrenceId, operation, integration, errorCode, correlationId, trace.id WHERE service.name = {{service}} AND event = 'service_order.processing_failed' LIMIT 100"
+                "query": "FROM Log SELECT timestamp, event, occurrenceId, operation, integration, errorCode, correlationId, trace.id WHERE service.name = {{service}} AND event IN ('service_order.processing_failed', 'purchase_order.integration_failed') LIMIT 100"
               }
             ]
           },

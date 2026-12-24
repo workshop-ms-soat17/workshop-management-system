@@ -39,6 +39,18 @@ public class ExternalSupplierHttpAdapter implements ExternalSupplierGateway {
 
     @Override
     public ExternalPurchaseOrderResult submit(ExternalPurchaseOrderCommand command) {
+        try {
+            return send(command);
+        } catch (ExternalSupplierUnavailableException exception) {
+            SupplierFailureTelemetry.record("EXTERNAL_SUPPLIER_UNAVAILABLE", command.purchaseOrderId());
+            throw exception;
+        } catch (ExternalSupplierInvalidResponseException exception) {
+            SupplierFailureTelemetry.record("EXTERNAL_SUPPLIER_INVALID_RESPONSE", command.purchaseOrderId());
+            throw exception;
+        }
+    }
+
+    private ExternalPurchaseOrderResult send(ExternalPurchaseOrderCommand command) {
         SupplierPurchaseOrderRequest request = new SupplierPurchaseOrderRequest(
                 command.purchaseOrderId().toString(),
                 command.lines().stream()

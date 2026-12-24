@@ -4,7 +4,9 @@ A primeira versão do [dashboard](workshop-dashboard.json) contém três página
 métricas HTTP e logs do agente OpenTelemetry. No topo, os cartões mostram o total de requisições
 com código HTTP, o percentual de sucesso (2xx e 3xx) e o de erro (4xx e 5xx), no ambiente e
 período selecionados. **Ordens de serviço** usa os eventos de abertura, saída de
-etapa e falha de processamento. **Infraestrutura** usa os sinais do Kubernetes e do Synthetics.
+etapa e falha de processamento. **Falhas de integração por origem** soma e-mail e estoque
+(`service_order.processing_failed`) e fornecedor externo (`purchase_order.integration_failed`).
+**Infraestrutura** usa os sinais do Kubernetes e do Synthetics.
 O seletor de ambiente controla as três páginas do mesmo dashboard.
 
 ## Importar
@@ -224,8 +226,11 @@ Execute em uma sessão exclusiva do ambiente `hml`, com dados sintéticos e o ti
    aprove o orçamento. A API deve responder `200` e o listener registrar a falha de e-mail.
    Restaure as réplicas assim que o evento for registrado e aguarde `kubectl rollout status`.
    Registre o e-mail do alerta, o `occurrenceId`, o agrupamento e o encerramento do incidente.
-4. Na etapa de indisponibilidade do [ensaio do Gateway](../../features/platform/api-gateway-application-routing/technical-spec.md),
+4. Crie uma ordem de compra com o SKU `SUPPLIER-TIMEOUT-001`, conforme o
+   [roteiro manual](../../api/manual-testing.md#sequência-executável). A API deve responder `503` e o painel
+   **Falhas de integração por origem** deve mostrar `supplier`. O alerta de falha de OS não deve disparar.
+5. Na etapa de indisponibilidade do [ensaio do Gateway](../../features/platform/api-gateway-application-routing/technical-spec.md),
    mantenha a aplicação indisponível durante duas checagens do monitor. Registre a mudança
    de estado e o retorno de `200` após restaurar as réplicas. Confirme o encerramento no New Relic.
-5. Registre horário, ambiente, resultados, consultas e IDs operacionais no plano. Preserve capturas
+6. Registre horário, ambiente, resultados, consultas e IDs operacionais no plano. Preserve capturas
    e links que sirvam à gravação da Fase 3, sem credenciais, tokens ou dados pessoais.
