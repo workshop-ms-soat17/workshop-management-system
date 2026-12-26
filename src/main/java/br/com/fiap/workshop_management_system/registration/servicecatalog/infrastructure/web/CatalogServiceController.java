@@ -77,6 +77,8 @@ public class CatalogServiceController {
                             mediaType = "application/json",
                             schema = @Schema(implementation = CatalogServiceResponse.class))),
             @ApiResponse(responseCode = "400", description = "Dados do serviço inválidos"),
+            @ApiResponse(responseCode = "401", description = "Autenticação obrigatória"),
+            @ApiResponse(responseCode = "403", description = "Restrito a MANAGER e ADMIN"),
             @ApiResponse(responseCode = "409", description = "Nome já cadastrado")
     })
     public ResponseEntity<CatalogServiceResponse> create(
@@ -118,6 +120,8 @@ public class CatalogServiceController {
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Serviço arquivado ou já estava arquivado"),
             @ApiResponse(responseCode = "400", description = "Identificador inválido"),
+            @ApiResponse(responseCode = "401", description = "Autenticação obrigatória"),
+            @ApiResponse(responseCode = "403", description = "Restrito a MANAGER e ADMIN"),
             @ApiResponse(responseCode = "404", description = "Serviço não encontrado")
     })
     public ResponseEntity<Void> archive(@PathVariable UUID id) {
@@ -135,6 +139,8 @@ public class CatalogServiceController {
                             mediaType = "application/json",
                             schema = @Schema(implementation = CatalogServiceResponse.class))),
             @ApiResponse(responseCode = "400", description = "Nome ou identificador inválido"),
+            @ApiResponse(responseCode = "401", description = "Autenticação obrigatória"),
+            @ApiResponse(responseCode = "403", description = "Restrito a MANAGER e ADMIN"),
             @ApiResponse(responseCode = "404", description = "Serviço não encontrado"),
             @ApiResponse(responseCode = "409", description = "Nome já cadastrado ou serviço arquivado")
     })
@@ -154,6 +160,8 @@ public class CatalogServiceController {
                             mediaType = "application/json",
                             schema = @Schema(implementation = CatalogServiceResponse.class))),
             @ApiResponse(responseCode = "400", description = "Preço ou identificador inválido"),
+            @ApiResponse(responseCode = "401", description = "Autenticação obrigatória"),
+            @ApiResponse(responseCode = "403", description = "Restrito a MANAGER e ADMIN"),
             @ApiResponse(responseCode = "404", description = "Serviço não encontrado"),
             @ApiResponse(responseCode = "409", description = "Serviço arquivado")
     })

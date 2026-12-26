@@ -55,6 +55,32 @@ Para trocar para Kubernetes, execute `make docker-down` e siga a
 O volume do banco do Compose é preservado, mas seus dados não são transferidos para o banco do Kubernetes.
 Outros projetos em execução devem ser avaliados e interrompidos explicitamente pelo usuário quando necessário.
 
+## Observabilidade no New Relic
+
+A telemetria é ativada pelo arquivo adicional `docker-compose.observability.yml`. Defina
+`WORKSHOP_OTLP_ENDPOINT` com o endpoint HTTPS da região da conta e `WORKSHOP_OTLP_LICENSE_KEY`
+com a chave de ingestão. Use as variáveis do terminal ou o `.env` ignorado pelo Git. Para uma conta
+da região US, o endpoint é `https://otlp.nr-data.net`.
+[Endpoints regionais](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/).
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d --build
+curl --fail http://localhost:8080/actuator/health/readiness
+```
+
+Quando a API estiver saudável, autentique-se pelo Swagger ou Postman e execute uma operação
+protegida com dados sintéticos. A JVM abre uma conexão HTTPS de saída e envia os sinais à conta
+da chave. A API pode ficar acessível apenas na sua máquina, sem túnel ou entrada liberada no
+firewall para o New Relic.
+
+1. No terminal, veja o JSON do console com `docker compose logs app`.
+2. No New Relic, abra **Logs**, selecione a conta e procure `service.name = 'workshop-local'` nos
+   últimos minutos. Procure a mensagem `HTTP request completed` e confira o campo `http.route`.
+3. Abra o trace associado pelo `trace.id` quando estiver disponível. Os registros podem aparecer
+   depois do intervalo de exportação. Se não aparecerem, confira a região, a chave e o acesso HTTPS
+   de saída antes de repetir a chamada.
+4. Para desativar o envio, recrie a API somente com `docker compose up -d --force-recreate app`.
+
 ## Dados de demonstração
 
 O Compose usa o perfil `dev` com `APP_SEED_ENABLED=true`: na subida, a aplicação cria Customers e Stock Items de

@@ -1,0 +1,41 @@
+# New Relic nri-bundle 9.0.3 — homologação.
+global:
+  cluster: workshop-hml
+  customSecretName: newrelic-license
+  customSecretLicenseKey: license-key
+  lowDataMode: true
+
+newrelic-infrastructure:
+  enabled: true
+
+kube-state-metrics:
+  enabled: true
+  metricLabelsAllowlist:
+    - "pods=[app.kubernetes.io/name,app.kubernetes.io/part-of]"
+    - "deployments=[app.kubernetes.io/name,app.kubernetes.io/part-of]"
+  metricAnnotationsAllowList: []
+
+nri-kube-events:
+  enabled: true
+
+# Application instrumentation and log forwarding are owned by the Java agent.
+nri-metadata-injection:
+  enabled: false
+newrelic-logging:
+  enabled: false
+nri-prometheus:
+  enabled: false
+newrelic-prometheus-agent:
+  enabled: false
+newrelic-k8s-metrics-adapter:
+  enabled: false
+newrelic-pixie:
+  enabled: false
+pixie-chart:
+  enabled: false
+nr-ebpf-agent:
+  enabled: false
+k8s-agents-operator:
+  enabled: false
+newrelic-infra-operator:
+  enabled: false

@@ -1,5 +1,6 @@
 package br.com.fiap.workshop_management_system.servicelifecycle.estimate.notification.application;
 
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.ServiceOrderFailureTelemetry;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.event.EstimateGenerated;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.notification.application.port.CustomerEstimateNotificationPort;
 import org.slf4j.Logger;
@@ -31,6 +32,8 @@ class EstimateGeneratedNotificationListener {
             notificationPort.notifyEstimateGenerated(
                     event.estimateId(), event.serviceOrderId(), event.customerId(), event.expiresAt());
         } catch (RuntimeException ex) {
+            ServiceOrderFailureTelemetry.recordIntegrationFailure("estimate_notification", "email",
+                    event.estimateId().toString());
             // RF52: only the exception type is logged - with a real SMTP channel the message/stack trace of a
             // delivery failure may contain the recipient address.
             log.warn("Failed to notify customer {} about generated estimate {}: {}",

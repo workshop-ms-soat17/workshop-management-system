@@ -125,19 +125,26 @@ functional-spec):
 | `CustomerController` (`/api/customers/**`) | `MANAGER`, `ADMIN` |
 | `VehicleController` (`/api/vehicles/**`) | `MANAGER`, `ADMIN` |
 | `TechnicianController` (`/api/technicians/**`) | `MANAGER`, `ADMIN` |
+| `CatalogServiceController` (`/api/catalog-services/**`): `GET` | Qualquer papel autenticado (adendo de 2026-12-18) |
+| `CatalogServiceController` (`/api/catalog-services/**`): demais métodos | `MANAGER`, `ADMIN` (adendo de 2026-12-18) |
 | `StockItemController` (`/api/stock-items/**`) | `MANAGER`, `ADMIN` |
 | `StockReservationController` (`/api/stock-reservations/**`) | `MANAGER`, `ADMIN` |
 | `PurchaseDemandController` (`/api/purchase-demands/**`) | `MANAGER`, `ADMIN` |
 | `PurchaseOrderController` (`/api/purchase-orders/**`) | `MANAGER`, `ADMIN` |
 | `GET /api/service-orders/metrics/average-execution-time` | `MANAGER`, `ADMIN` |
 | `ServiceOrderController` — criação, diagnóstico, atribuição, prioridade, progresso, conclusão, anexar peça, finalizar | `MANAGER`, `TECHNICIAN`, `ADMIN` |
-| `ServiceOrderController` — `GET /api/service-orders/{id}/status` (tracking) | `CUSTOMER`, `MANAGER`, `TECHNICIAN`, `ADMIN` (qualquer papel autenticado; checagem de posse fica para uma feature futura) |
+| `ServiceOrderController` — `GET /api/service-orders/{id}/status` (tracking) | `CUSTOMER`, `MANAGER`, `TECHNICIAN`, `ADMIN` (qualquer papel autenticado; posse do `CUSTOMER`: ver adendo de 2026-12-18) |
 | `EstimateController` — geração de Estimate | `MANAGER`, `ADMIN` |
 | `EstimateController` — `POST /api/estimates/{id}/decisions` | `CUSTOMER`, `ADMIN` |
 
 Esta tabela é a fonte de verdade para os `requestMatchers` de `SecurityConfig`; qualquer endpoint novo
 adicionado depois precisa de uma entrada explícita aqui (atualizar esta spec) antes de ficar acessível sem
 revisão de segurança.
+
+> **Adendo de 2026-12-18** (aprovado por Santiago Silvestre na feature [`customer-ownership-check`](../../identity/customer-ownership-check/technical-spec.md)): (1) o catálogo não
+> tinha linha nesta matriz e aceitava escrita de qualquer papel autenticado; agora só `MANAGER` e `ADMIN` escrevem.
+> (2) No status da Service Order e na consulta e decisão de Estimate, o `CUSTOMER` só acessa o que é dele; o recurso de
+> outro cliente responde `404`. A posse é conferida no caso de uso, não nesta matriz.
 
 ### Impacto em `AGENTS.md`
 

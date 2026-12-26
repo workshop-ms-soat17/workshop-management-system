@@ -1,5 +1,7 @@
 package br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.infrastructure.persistence;
 
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderStatusLabel;
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.event.ServiceOrderStatusChanged;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.ServiceOrder;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.ServiceOrderStatus;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.repository.ServiceOrderRepository;
@@ -13,7 +15,9 @@ import jakarta.persistence.criteria.Predicate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -97,8 +101,32 @@ public class ServiceOrderRepositoryImpl implements ServiceOrderRepository {
     }
 
     @Override
+    @Transactional
     public void save(ServiceOrder serviceOrder) {
-        jpaRepository.save(mapper.toEntity(serviceOrder));
-        serviceOrder.pullStatusChange().ifPresent(eventPublisher::publishEvent);
+        var transition = serviceOrder.pullStatusChange();
+        // No FOR UPDATE here: on a new ID it takes an InnoDB gap lock and concurrent creations deadlock. Use cases that
+        // change an existing order already hold its row lock through findByIdForUpdate.
+        ServiceOrderJpaEntity stored = jpaRepository.findById(serviceOrder.id()).orElse(null);
+        ServiceOrderJpaEntity updated = mapper.toEntity(serviceOrder);
+        Instant occurredAt = transition.map(ServiceOrderStatusChanged::occurredAt).orElseGet(Instant::now);
+
+        if (stored == null) {
+            updated.recordNominalStatusEntry(serviceOrder.createdAt());
+            jpaRepository.save(updated);
+            eventPublisher.publishEvent(new ServiceOrderTelemetryEvent.Opened(
+                    serviceOrder.id(), serviceOrder.createdAt()));
+        } else {
+            ServiceOrderStatusLabel previous = ServiceOrderStatusLabel.from(stored.getStatusSnapshot());
+            ServiceOrderStatusLabel current = ServiceOrderStatusLabel.from(serviceOrder.status());
+            Instant enteredAt = stored.getNominalStatusEnteredAt();
+            updated.recordNominalStatusEntry(previous == current ? enteredAt : occurredAt);
+            jpaRepository.save(updated);
+            if (enteredAt != null && previous != current && !occurredAt.isBefore(enteredAt)) {
+                eventPublisher.publishEvent(new ServiceOrderTelemetryEvent.StageExited(
+                        serviceOrder.id(), previous, current, enteredAt, occurredAt));
+            }
+        }
+
+        transition.ifPresent(eventPublisher::publishEvent);
     }
 }

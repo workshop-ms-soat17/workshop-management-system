@@ -7,6 +7,7 @@ import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.m
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.model.EstimateLine;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.model.EstimateStatus;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.repository.EstimateRepository;
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.AccessScope;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderMapper;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderResponse;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.event.TechnicianMaterialsReservedEvent;
@@ -65,9 +66,15 @@ public class DecideEstimateLinesUseCase {
         });
     }
 
+    /**
+     * The ownership filter runs on the lookup itself, before any status or line check and before locking the
+     * ServiceOrder, so a foreign Estimate is indistinguishable from a missing one and a refusal has no effect.
+     */
     @Transactional
-    public ServiceOrderResponse execute(UUID estimateId, DecideEstimateLinesRequest request) {
+    public ServiceOrderResponse execute(
+            UUID estimateId, DecideEstimateLinesRequest request, AccessScope scope) {
         Estimate estimate = estimateRepository.findById(estimateId)
+                .filter(found -> scope.allows(found.customerId()))
                 .orElseThrow(() -> new NoSuchElementException("Estimate not found: " + estimateId));
 
         if (estimate.status() != EstimateStatus.SENT) {

@@ -1,5 +1,6 @@
 package br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.listener;
 
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.ServiceOrderFailureTelemetry;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.usecase
         .RetryStockReservationUseCase;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.Priority;
@@ -40,6 +41,8 @@ public class RestockedStockReservationRetryListener {
             try {
                 retryStockReservationUseCase.execute(candidate.serviceOrderId(), candidate.serviceExecutionId());
             } catch (RuntimeException exception) {
+                ServiceOrderFailureTelemetry.recordIntegrationFailure("restock_reservation", "stock",
+                        event.stockReceiptId() + ":" + candidate.serviceExecutionId());
                 LOGGER.warn(
                         "Stock reservation retry failed after receipt {} for service order {} execution {}",
                         event.stockReceiptId(),

@@ -24,7 +24,7 @@ public class ChangeServiceOrderPriorityUseCase {
 
     @Transactional
     public ServiceOrderResponse execute(UUID serviceOrderId, ChangeServiceOrderPriorityRequest request) {
-        ServiceOrder serviceOrder = ServiceOrderFinder.getOrThrow(repository, serviceOrderId);
+        ServiceOrder serviceOrder = ServiceOrderFinder.getOrThrowForUpdate(repository, serviceOrderId);
         serviceOrder.definePriority(request.priority());
         repository.save(serviceOrder);
         return ServiceOrderMapper.toResponse(serviceOrder);

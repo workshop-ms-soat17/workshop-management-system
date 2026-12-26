@@ -70,6 +70,9 @@ public class ServiceOrderJpaEntity implements Persistable<UUID> {
 
     private Instant createdAt;
 
+    @Column(name = "nominal_status_entered_at")
+    private Instant nominalStatusEnteredAt;
+
     @ElementCollection
     @CollectionTable(name = "service_order_approved_estimates", joinColumns = @JoinColumn(name = "service_order_id"))
     @Column(name = "estimate_id")
@@ -112,6 +115,14 @@ public class ServiceOrderJpaEntity implements Persistable<UUID> {
         this.hasSentEstimateWithPendingLines = hasSentEstimateWithPendingLines;
         this.approvedEstimateIds = approvedEstimateIds;
         this.createdAt = createdAt;
+    }
+
+    Instant getNominalStatusEnteredAt() {
+        return nominalStatusEnteredAt;
+    }
+
+    void recordNominalStatusEntry(Instant enteredAt) {
+        nominalStatusEnteredAt = enteredAt;
     }
 
     public void addExecution(ServiceExecutionJpaEntity execution) {

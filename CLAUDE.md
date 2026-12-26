@@ -10,8 +10,11 @@ any bounded context or epic, not tied to one contributor.
 `docs/adr/` uses sequential numbers: `ADR-001-escolha-do-banco-de-dados.md`,
 `ADR-002-realtime-updates-strategy.md`, `ADR-003-authentication-strategy.md`,
 `ADR-004-notifications-boundary.md`, `ADR-005-inter-module-integration-contract.md`,
-`ADR-006-average-service-execution-time.md`, `ADR-007-external-gateway-hmac-authentication.md`. Any new ADR must use
-the next free sequential number (currently 008) — do not reuse 001–007. Check `docs/adr/` before creating one.
+`ADR-006-average-service-execution-time.md`, `ADR-007-external-gateway-hmac-authentication.md`,
+`ADR-008-estrategia-de-ambientes-kind-local-e-aws.md`, `ADR-009-api-gateway-e-padrao-de-comunicacao.md`,
+`ADR-010-repositorios-e-ci-cd-da-fase-3.md`. Any new ADR must use the next free sequential number (currently 011) —
+do not reuse 001–010. Check `docs/adr/` before creating one. RFCs in `docs/rfc/` follow the same rule (next free:
+RFC-006).
 
 ## Per-epic local rules
 

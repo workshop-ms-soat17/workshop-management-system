@@ -70,7 +70,8 @@ Cenários ponta a ponta cobertos por esta feature:
 - **Autorização por posse de recurso** (ex.: "Customer só acessa as próprias OS", levantado como parte da
   RF23B em `GAPS-EPIC2-EPIC3.md`) — esta feature entrega autenticação e autorização por papel; checagem de
   propriedade linha a linha é uma feature separada, a ser aberta depois que este alicerce existir.
-  Registrar esse gap remanescente no plano de implementação, não resolvê-lo aqui.
+  Registrar esse gap remanescente no plano de implementação, não resolvê-lo aqui. *Adendo de 2026-12-18: resolvido
+  para o `CUSTOMER` na feature [`customer-ownership-check`](../../identity/customer-ownership-check/functional-spec.md).*
 - Refresh tokens.
 - SSO ou login via provedores externos (Google, GitHub etc.) — explicitamente rejeitado por `ADR-003`.
 - Cadastro de credenciais para `Customer`/`Technician` novos como parte do fluxo de CRUD existente

@@ -1,22 +1,30 @@
-# EKS in the AWS Academy Learner Lab (technical-spec D8, D10, D12).
+# EKS in the AWS Academy Learner Lab (kubernetes-infrastructure-delivery D8, D10, D12;
+# api-gateway-application-routing D1, D2, D6).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Created by the Terraform "database" stack (infra/aws/database) before anything here is applied.
+# Created by the workshop-infra-db repository (Terraform) before anything here is applied.
 namespace: workshop
 
 resources:
   - ../../base
 
-# No configMapGenerator merge: the base values (SPRING_PROFILES_ACTIVE=default, APP_SEED_ENABLED=false) are exactly
-# what AWS needs, since AWS is the "production" of the demonstration and never gets seeds (D10).
+# The base values (SPRING_PROFILES_ACTIVE=default, APP_SEED_ENABLED=false) are what AWS needs: it is the "production"
+# of the demonstration and never gets seeds (D10). The only addition is a fail-safe: without
+# APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD in secrets.env the application refuses to start, instead of serving the
+# internet with the admin password published in the migration.
+configMapGenerator:
+  - name: workshop-app-config
+    behavior: merge
+    literals:
+      - APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD_REQUIRED=true
 
-# Last image built by a green cd.yml run; the deploy (manual or cd-aws.yml) replaces it with the commit being
-# deployed through "kustomize edit set image".
+# The deploy (manual or cd-aws.yml) sets the commit being deployed through "kustomize edit set image". The placeholder
+# does not exist in the registry on purpose: an older image would ignore the admin password fail-safe above.
 images:
   - name: workshop-management-system
-    newName: ghcr.io/santiagosilvestre/workshop-management-system
-    newTag: 37bd708cc42dbbfae749533a1f5ebe9ec3ba4053
+    newName: ghcr.io/workshop-ms-soat17/workshop-management-system
+    newTag: set-by-deploy
 
 secretGenerator:
   # secrets.env is not versioned: generated per developer from secrets.env.example, written by cd-aws.yml in CI.
@@ -25,17 +33,20 @@ secretGenerator:
       - secrets.env
 
 patches:
-  # Internet -> load balancer in the public subnets -> any ready app pod in the private subnets.
+  # API Gateway -> VPC Link -> internal NLB -> this port on the nodes -> any ready app pod. The NLB and its target
+  # group belong to workshop-infra-k8s, so nothing here has a public address. The port is the contract between the
+  # two repositories: changing it requires changing the target group there.
   - patch: |-
       apiVersion: v1
       kind: Service
       metadata:
         name: workshop-app
       spec:
-        type: LoadBalancer
-  # The source ranges hold the developer IP, so they live in a git-ignored file. Without it the build fails instead
-  # of exposing the bootstrap admin (known password) to the whole internet.
-  - path: allowed-cidr.yaml
+        type: NodePort
+        ports:
+          - name: http
+            port: 80
+            nodePort: 30080
   # Two replicas survive the loss of one node; the longer scale-down window avoids flapping between load peaks.
   - patch: |-
       apiVersion: autoscaling/v2

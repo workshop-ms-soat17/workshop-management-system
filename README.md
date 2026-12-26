@@ -19,8 +19,8 @@ serviço. A fase 2 leva a mesma aplicação a uma plataforma orquestrada:
 - **Infraestrutura como código:** cluster, componente de métricas e banco MySQL criados e destruídos por Terraform,
   no kind (local) e na AWS (VPC, EKS e RDS);
 - **CI/CD:** PRs para `dev` e `main` passam pelo quality gate; pushes na `dev`, incluindo merges de PRs, executam
-  build, testes, publicação da imagem no GHCR e deploy num cluster kind efêmero com smoke test; sob demanda, deploy
-  do banco e da aplicação no EKS com smoke test pelo load balancer.
+  build, testes, publicação da imagem no GHCR e deploy num cluster kind efêmero com smoke test; o merge na `main`
+  implanta a aplicação no EKS, com smoke test pelo API Gateway.
 
 ## Visão geral
 
@@ -40,13 +40,14 @@ flowchart LR
     ghcr -->|"pull :sha"| kind
     tf -.->|"cria rede, cluster e banco"| aws
     tf -.->|"cria cluster e banco"| local
-    client -->|"HTTP via load balancer"| eks
+    client -->|"HTTPS via API Gateway"| eks
     client -->|"HTTP"| kind
 ```
 
 A mesma imagem, com tag pelo SHA do commit, roda no kind (local e na pipeline) e no EKS; muda só a configuração. No
 PC, a imagem é construída localmente e carregada no kind. Módulos, containers e a infraestrutura provisionada na AWS
-(VPC, subnets, NAT, load balancer, EKS e RDS) em detalhe: [visão geral da arquitetura](docs/architecture/overview.md).
+(VPC, subnets, NAT, API Gateway, NLB interno, EKS e RDS) em detalhe: [visão geral da
+arquitetura](docs/architecture/overview.md).
 
 ## Início rápido
 
@@ -75,7 +76,9 @@ faça login em `POST /api/auth/login` com a conta de bootstrap `admin` / `change
 
 > A conta `admin` é criada por migration em todos os ambientes. Troque a senha fora de um ambiente de demonstração.
 
-Detalhes: [execução local com Docker Compose](docs/setup/local-docker-compose.md).
+Detalhes: [execução local com Docker Compose](docs/setup/local-docker-compose.md). Para ativar a
+telemetria, consulte [observabilidade no New Relic](docs/setup/local-docker-compose.md#observabilidade-no-new-relic)
+e o [dashboard versionado](docs/operations/new-relic/README.md).
 
 ### Opção B: Kubernetes local (kind + Terraform)
 
@@ -106,7 +109,8 @@ consulte o [teste de carga e HPA](docs/operations/load-testing-hpa.md).
 | Entender a arquitetura (contexto, módulos, implantação, ADRs) | [Visão geral da arquitetura](docs/architecture/overview.md) |
 | Rodar localmente com Docker Compose | [Execução local com Docker Compose](docs/setup/local-docker-compose.md) |
 | Rodar no Kubernetes local com Terraform | [Ambiente Kubernetes local](docs/setup/local-kubernetes.md) |
-| Provisionar e implantar na AWS (EKS + RDS) com Terraform | [Ambiente AWS Academy](docs/setup/aws-academy.md) |
+| Provisionar e implantar na AWS (EKS + RDS) com Terraform nas pipelines | [Ambiente AWS Academy](docs/setup/aws-academy.md); infraestrutura em [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) e [`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db) |
+| Validar observabilidade em homologação | [New Relic, Kubernetes, correlação e alertas](docs/operations/new-relic/README.md) |
 | Ver o HPA escalar sob carga | [Teste de carga e HPA](docs/operations/load-testing-hpa.md) |
 | Configurar variáveis de ambiente e segredos | [Configuração](docs/setup/configuration.md) |
 | Entender a pipeline e os workflows | [CI/CD](docs/operations/ci-cd.md) |
@@ -125,7 +129,7 @@ consulte o [teste de carga e HPA](docs/operations/load-testing-hpa.md).
 | Containers | Docker (build multi-stage, usuário não-root), Docker Compose |
 | Kubernetes | kind (local), Amazon EKS (AWS), Kustomize, HPA, metrics-server |
 | Infraestrutura | Terraform (providers kind, Helm, Kubernetes e AWS), state remoto em S3 na AWS |
-| Nuvem | AWS Academy: VPC, NAT Gateway, Load Balancer, EKS, RDS MySQL |
+| Nuvem | AWS Academy: API Gateway, Lambda, VPC, NAT Gateway, NLB interno, EKS, RDS MySQL |
 | CI/CD | GitHub Actions, GitHub Container Registry (GHCR) |
 
 ## Estrutura do repositório

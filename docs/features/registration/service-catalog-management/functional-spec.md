@@ -106,6 +106,11 @@ nem atualização de preço e não pode ser incluído em um novo diagnóstico.
 
 ### Segurança atual
 
+> **Adendo de 2026-12-18** (feature [`customer-ownership-check`](../../identity/customer-ownership-check/functional-spec.md), aprovada por
+> Santiago Silvestre): a escrita do catálogo passou a ser exclusiva de `MANAGER` e `ADMIN`; a consulta continua aberta a
+> qualquer papel autenticado. O parágrafo abaixo e a exclusão sobre papel administrativo em "Fora de escopo" descrevem
+> o estado anterior.
+
 A autenticação JWT foi integrada depois das três stories. `/api/catalog-services/**` não possui matcher específico de
 papel em `SecurityConfig` e segue a regra global `anyRequest().authenticated()`: qualquer papel autenticado pode acessar
 o catálogo. OpenAPI e Swagger permanecem públicos conforme a política transversal.

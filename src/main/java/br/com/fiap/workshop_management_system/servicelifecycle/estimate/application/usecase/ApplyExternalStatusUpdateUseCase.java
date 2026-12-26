@@ -9,6 +9,7 @@ import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.m
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.model.EstimateLine;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.model.EstimateStatus;
 import br.com.fiap.workshop_management_system.servicelifecycle.estimate.domain.repository.EstimateRepository;
+import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.AccessScope;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.application.dto.ServiceOrderResponse;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.ServiceExecution;
 import br.com.fiap.workshop_management_system.servicelifecycle.serviceorder.domain.model.ServiceExecutionStatus;
@@ -67,7 +68,9 @@ public class ApplyExternalStatusUpdateUseCase {
                     "No pending line to decide in estimate " + estimate.id() + " of service order " + serviceOrderId);
         }
 
-        return decideEstimateLinesUseCase.execute(estimate.id(), new DecideEstimateLinesRequest(decisions));
+        // The gateway is the only caller allowed on this route (SecurityConfig) and is trusted by its signature.
+        return decideEstimateLinesUseCase.execute(
+                estimate.id(), new DecideEstimateLinesRequest(decisions), AccessScope.unrestricted());
     }
 
     private Estimate singleSentEstimate(UUID serviceOrderId) {

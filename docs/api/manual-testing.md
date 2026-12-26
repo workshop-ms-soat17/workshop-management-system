@@ -30,8 +30,14 @@ restante do roteiro. `baseUrl` deve conter apenas a origem, sem `/api`: para a e
 
 | Variável | Como preencher |
 | --- | --- |
-| `baseUrl` | `http://localhost:8080` no Docker Compose e no kind; na AWS, o hostname do load balancer (ver [Outros ambientes](#outros-ambientes-kind-e-aws)). |
+| `baseUrl` | `http://localhost:8080` no Docker Compose e no kind; na AWS, o endereço do API Gateway (ver [Outros ambientes](#outros-ambientes-kind-e-aws)). |
 | `authToken` | Preenchida automaticamente pelo passo 0 (`Login (bootstrap admin)`); as demais requisições a usam via `Authorization: Bearer {{authToken}}`. |
+| `adminPassword` | Senha do `admin` no passo 0. O padrão, `changeme123`, vale no Docker Compose e no kind; na AWS a senha é outra (ver [Outros ambientes](#outros-ambientes-kind-e-aws)). |
+| `authBaseUrl` | Acompanha `baseUrl`, porque na AWS o endereço é o mesmo. Usada pelo [login do cliente por CPF](#login-do-cliente-por-cpf-somente-aws). |
+| `cpf` | CPF enviado no login do cliente. O padrão, `{{customerTaxId}}`, acompanha o CPF gerado por `Create customer`. |
+| `customerToken` | Preenchida por `Sign in customer by CPF`; usada só pelas requests da mesma pasta, sem substituir `authToken`. |
+| `ownerCustomerUsername`, `otherCustomerUsername`, `otherCustomerId` e `customerAccountPassword` | Geradas a cada execução pela pasta [`Customer ownership`](#posse-do-cliente). |
+| `ownerCustomerToken` e `otherCustomerToken` | Preenchidas pelos logins da mesma pasta, sem substituir `authToken`. Valem 1 hora. |
 | `customerId`, `vehicleId`, `technicianId`, `stockItemId`, `serviceOrderId`, `executionId`, `serviceExecutionId`, `diagnosisId` e `estimateId` | A coleção as atualiza automaticamente quando a respectiva requisição de criação/diagnóstico obtém sucesso. |
 | `stockReservationId` | É preenchida pelo script de `Retry stock reservation` quando houver `reservationId`; se a reserva já ocorreu na decisão, copie `executions[0].stockReservationId` da resposta da decisão para consultar ou consumir a reserva. |
 | `purchaseDemandId` | Variável para testes manuais isolados de Purchase Order. |
@@ -52,25 +58,36 @@ retornados em respostas `201 Created` são os que devem ser usados no restante d
 
 ### Outros ambientes (kind e AWS)
 
-A mesma coleção e a mesma sequência valem nos três ambientes; mudam só o endereço e, na AWS, o segredo HMAC.
+A mesma coleção e a mesma sequência valem nos três ambientes; mudam só o endereço e, na AWS, a
+senha do `admin` e o segredo HMAC.
 
 | Ambiente | Como subir | `baseUrl` | Segredo HMAC (`estimateGatewaySecret`) | Mailpit |
 | --- | --- | --- | --- | --- |
 | Docker Compose | Comandos acima | `http://localhost:8080` | Valor padrão da coleção | `http://localhost:8025` |
 | kind (local) | [Ambiente Kubernetes local](../setup/local-kubernetes.md) | `http://localhost:8080` (NodePort mapeado) | Valor padrão da coleção (o `secrets.env.example` do overlay local usa o mesmo) | `http://localhost:8025` |
-| AWS (EKS) | [Ambiente AWS Academy](../setup/aws-academy.md) | `http://<hostname do load balancer>` (porta 80, sem barra no final) | O valor de `APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET` da AWS | Túnel: `kubectl port-forward -n workshop service/mailpit 8025:8025` |
+| AWS (EKS) | [Ambiente AWS Academy](../setup/aws-academy.md) | `https://<id>.execute-api.us-east-1.amazonaws.com` (API Gateway, sem barra no final) | O valor de `APP_SECURITY_ESTIMATE_GATEWAY_HMAC_SECRET` da AWS | Túnel: `kubectl port-forward -n workshop service/mailpit 8025:8025` |
 
 Na AWS:
 
 - Não edite a variável `baseUrl` da coleção. Crie um **environment** `AWS` no Postman com `baseUrl` e selecione-o no
   canto superior direito: o valor do environment tem precedência sobre o da coleção, e a coleção continua apontando
-  para `localhost` nos outros ambientes. O hostname muda a cada novo load balancer (a cada deploy do zero).
+  para `localhost` nos outros ambientes. O endereço muda a cada ambiente criado do zero. No CloudShell:
+
+  ```bash
+  aws apigatewayv2 get-apis --query "Items[?Name=='workshop-hml'].ApiEndpoint | [0]" --output text
+  ```
+
+- No mesmo environment, crie `adminPassword` do tipo **secret**, com o valor de
+  `APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD` só no **Current value**. A senha publicada no repositório responde `401`.
 - O script de assinatura lê o segredo da variável **da coleção** `estimateGatewaySecret`. Cole o valor da AWS no
   **Current value** dessa variável (nunca no *Initial value*, que é exportado com a coleção) e clique em **Reset** ao
   terminar.
 - O banco nasce vazio e sem seeds: execute o roteiro desde o passo 0, sem pular os cadastros. Só a conta `admin` de
   bootstrap existe.
-- A API só responde a partir do IP liberado no load balancer; de outro IP, as requisições terminam em *timeout*.
+- A API responde a partir de qualquer IP, só por HTTPS e só em `/api/**`, `/auth/customer` e `/health`. As requisições
+  da pasta `Health`, em `/actuator/**`, respondem `404`: use `Isolated / API Gateway (AWS only)`.
+- Acima do limite da rota, o Gateway responde `429`. Esse corpo, como o `404` de caminho não publicado e os `5xx` do
+  Gateway, não segue o formato `ErrorResponse` da aplicação.
 - Os IDs padrão das variáveis da coleção (`11111111-...`, `22222222-...`) são só marcadores, em qualquer ambiente:
   uma requisição enviada antes da criação correspondente responde `404`. Siga a ordem do roteiro, que grava os IDs
   reais.
@@ -83,7 +100,7 @@ Na AWS:
    POST {{baseUrl}}/api/auth/login
    ```
 
-   com `{"username":"admin","password":"changeme123"}` — a conta `admin`/`ADMIN` é dado de referência
+   com `{"username":"admin","password":"{{adminPassword}}"}` — a conta `admin`/`ADMIN` é dado de referência
    obrigatório, criado por migração Flyway (`V20260824120001__seed_bootstrap_admin_account.sql`), disponível em
    qualquer ambiente, não só `dev`. Espere `200 OK`; o script grava o `token` retornado em `authToken`, usado pelo
    restante da coleção. Se quiser testar outros papéis (`CUSTOMER`, `TECHNICIAN`, `MANAGER`), use `Create user
@@ -249,6 +266,9 @@ Na AWS:
 
    Consulte `/status` mais uma vez: com o orçamento enviado e a linha ainda sem decisão, espere `status`
    `AWAITING_APPROVAL` e `statusLabel` `AGUARDANDO_APROVACAO`.
+
+   Opcional, antes do passo 10: execute a pasta `Customer ownership` para conferir que só o dono acessa a OS e o
+   orçamento ([Posse do cliente](#posse-do-cliente)).
 
 10. Decida todas as linhas consultadas em `Decide estimate lines`:
 
@@ -440,6 +460,123 @@ curl -i -X POST "http://localhost:8080/api/service-orders/<serviceOrderId>/exter
   -H "X-Estimate-Gateway-Signature: $SIG" \
   --data-raw "$BODY"
 ```
+
+## Posse do cliente
+
+Um usuário `CUSTOMER` só vê e decide o que é dele. O recurso de outro cliente responde como se não existisse. A pasta
+`Estimates / Customer ownership` prova isso em qualquer ambiente, sem depender da Lambda: ela cria duas contas, uma
+vinculada ao cliente do roteiro e outra a um ID aleatório.
+
+**Pré-requisitos:** passos 0 a 9 da [sequência executável](#sequência-executável), com `customerId`, `serviceOrderId`,
+`estimateId`, `executionId` e `catalogServiceId` preenchidas, e o orçamento ainda sem decisão. Envie as requisições na
+ordem, ou execute a pasta inteira.
+
+| # | Requisição | Esperado |
+| --- | --- | --- |
+| 1 e 2 | `Create owner customer account` e `Create other customer account` | `201` |
+| 3 e 4 | `Sign in as owner customer` e `Sign in as other customer` | `200`; gravam os dois tokens |
+| 5 | `Get service order status as owner` | `200` |
+| 6 | `Get estimate as owner` | `200` |
+| 7 | `Get service order status as other customer` | `404`, `ServiceOrder not found: <id>` |
+| 8 | `Get estimate as other customer` | `404`, `Estimate not found: <id>` |
+| 9 | `Decide estimate lines as other customer` | `404`, `Estimate not found: <id>` |
+| 10 | `Update catalog service base price as owner customer` | `403` |
+| 11 | `Create catalog service as other customer` | `403` |
+
+Depois, o passo 10 do roteiro (`Decide estimate lines`) precisa responder `200`. Se a requisição 9 tivesse decidido a
+linha, ele responderia `409`.
+
+A conta de demonstração `customer.dev` é vinculada a um ID aleatório: ela recebe `404` nessas rotas.
+
+## Login do cliente por CPF (somente AWS)
+
+`POST /auth/customer` troca o CPF de um cliente ativo por um JWT de papel `CUSTOMER`, válido por 15 minutos
+(`docs/features/identity/customer-cpf-authentication/`). Quem responde é uma Lambda atrás do HTTP API Gateway, não a
+aplicação: por isso a rota **não existe** no Docker Compose nem no kind, e o Swagger da aplicação não a mostra.
+
+Pré-requisitos:
+
+- Ambiente AWS no ar, na ordem `workshop-infra-k8s` → `workshop-infra-db` → `CD AWS` → `workshop-auth-lambda`
+  ([Ambiente AWS Academy](../setup/aws-academy.md)).
+- Environment `AWS` do Postman com `baseUrl` e `adminPassword`, como em
+  [Outros ambientes](#outros-ambientes-kind-e-aws). O login do cliente e a aplicação usam o mesmo endereço.
+- Passos 0 a 9 da [sequência executável](#sequência-executável), para existirem cliente, OS e orçamento. `cpf` já aponta
+  para o CPF gerado por `Create customer`. Nunca use o CPF de uma pessoa real.
+
+Em `Isolated / Customer sign-in by CPF (AWS only)`, envie nesta ordem:
+
+| # | Request | Resultado esperado |
+| --- | --- | --- |
+| 1 | `Sign in customer by CPF` | `200` com `token`, `role = CUSTOMER` e `expiresAt`; grava `customerToken`. |
+| 2 | `Sign in with invalid CPF (expect 400)` | `400 INVALID_CPF`: recusado antes de consultar o banco. |
+| 3 | `Sign in with unknown CPF (expect 401)` | `401 CUSTOMER_AUTHENTICATION_FAILED`. |
+| 4 | `Get service order status as customer` | `200`: a aplicação aceita o token emitido pela Lambda. |
+| 5 | `Get estimate as customer` | `200` com o orçamento gerado no roteiro. |
+| 6 | `List customers as customer (expect 403)` | `403`: token válido, papel sem permissão. |
+
+Para conferir o cliente inativo, envie `Isolated / Archive customer` **por último** e repita a request 1: ela passa a
+responder `401` com o mesmo corpo da request 3 (o teste da request 1, que espera `200`, fica vermelho de propósito).
+
+Se o resultado for diferente:
+
+| Sintoma | Causa provável |
+| --- | --- |
+| `503 AUTHENTICATION_UNAVAILABLE` | Banco ou SSM indisponível, ou o `CD AWS` ainda não criou a view e o usuário somente-leitura. |
+| `429` | Limite da rota (5 requisições por segundo, rajada de 10, somando todos os clientes): espere e repita. |
+| `404` com `{"message":"Not Found"}` | `baseUrl` com caminho ou barra no final, ou a Lambda não foi aplicada. |
+| `200` na request 1 e `401` nas requests 4 a 6 | Token vencido, ou segredos diferentes nos environments `hml` da aplicação e da Lambda. |
+
+## API Gateway (somente AWS)
+
+Prova o que o Gateway acrescenta à aplicação (`docs/features/platform/api-gateway-application-routing/`). Fora da AWS
+não há Gateway, e os testes desta pasta falham de propósito.
+
+**Pré-requisitos:** `CD AWS` verde e environment `AWS` selecionado. Em `Isolated / API Gateway (AWS only)`:
+
+| # | Request | Resultado esperado |
+| --- | --- | --- |
+| 1 | `Health through the API Gateway` | `200` com `{"status":"UP"}` e nenhum outro campo |
+| 2 | `Unpublished path (expect 404)` | `404`, corpo do Gateway |
+| 3 | `Sign in with the published admin password (expect 401)` | `401`: `changeme123` não vale na AWS |
+| 4 | `Forged request ID is not echoed (expect 401)` | `401` e cabeçalho `apigw-requestid` gerado pelo Gateway |
+
+Para achar uma chamada no log, copie o `apigw-requestid` da resposta e, no CloudShell:
+
+```bash
+aws logs filter-log-events --log-group-name /aws/apigateway/workshop-hml \
+  --filter-pattern '"<apigw-requestid>"' --query 'events[].message' --output text
+```
+
+A linha traz rota, código e duração, sem IP, parâmetros da URL nem token. O registro pode demorar a aparecer. Chamadas a
+caminhos não publicados (request 2) não são registradas.
+
+### Correlação de observabilidade
+
+Com a licença do New Relic configurada no CD AWS e a Lambda atualizada, execute o login por CPF
+da pasta `Customer sign-in by CPF (AWS only)`. Copie o `apigw-requestid` retornado. Procure esse
+ID no log de acesso do Gateway e no campo `gatewayRequestId` do grupo de logs da Lambda.
+Confira o `requestId` da invocação e, quando disponível, o `traceId` no X-Ray. Use CPF sintético.
+
+Em seguida, use o `customerToken` numa consulta autorizada da OS criada no roteiro de posse.
+Copie o novo `apigw-requestid` e confirme na conta New Relic:
+
+```sql
+FROM Log SELECT * WHERE service.name = 'workshop-hml'
+  AND gatewayRequestId = '<apigw-requestid>' SINCE 30 minutes ago
+```
+
+O registro deve conter a rota normalizada, resultado HTTP e ID do trace da aplicação. Abra o trace
+associado. Repita a consulta enviando `X-Request-Id` fictício no Postman; o valor visível nos logs
+deve ser o gerado pelo Gateway, conforme o cabeçalho de resposta. O
+[guia de observabilidade](../operations/new-relic/README.md) detalha dashboards e alertas.
+
+Se o resultado for diferente:
+
+| Sintoma | Causa provável |
+| --- | --- |
+| `5xx` em `/health` e `/api/**` | Aplicação ainda não implantada, sem pod pronto ou sem banco: ver o `CD AWS` |
+| `200` na request 3 | A senha publicada está ativa: destrua o ambiente e investigue antes de continuar |
+| `401` no passo 0 do roteiro | `adminPassword` vazia ou diferente do secret do environment `hml` |
 
 ## Fluxo executável de Purchase Order
 

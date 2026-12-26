@@ -577,6 +577,13 @@ mesma collection na linha de comando (`make e2e`), o que a transforma em smoke t
 test-drive escrito, que qualquer mecânico repete igual. Ver
 [a collection](../api/postman/workshop-management-system.postman_collection.json).
 
+### Stub
+
+Substituto simples de um serviço, que devolve respostas combinadas, para testar quem o chama sem subir o serviço
+verdadeiro. Prova que a chamada está bem montada, **não** que o serviço real funciona. Analogia: testar o painel do carro
+numa bancada que simula o motor. Aqui: as requests do login por CPF foram validadas assim antes do lab
+([CP10](../features/identity/customer-cpf-authentication/implementation-plan.md)).
+
 ### Environment do Postman e precedência de variáveis
 
 Um environment é um conjunto nomeado de variáveis ("Local", "AWS") que se troca num seletor. Quando o mesmo nome
@@ -636,8 +643,9 @@ residual aceito; ver a revisão de segurança do
 ### Máscara de secret (`***`)
 
 O GitHub procura o **texto exato** de cada secret no log e o troca por `***`; `::add-mask::` estende isso a valores
-criados no job (o token do smoke test). Não é criptografia: imprimir o secret em base64 ou invertido vaza. A barreira
-real é quem pode fazer push no repositório.
+criados no job (o token do smoke test; na fase 3, o número da conta, que aparece no ARN da `LabRole` e do cluster).
+Não é criptografia: imprimir o secret em base64 ou invertido vaza, e a máscara vale só para o log, não para
+artefatos. A barreira real é quem pode fazer push no repositório.
 
 ### *Variable* x *secret* no log
 
@@ -786,7 +794,7 @@ orçamento sem autorizar o serviço.
 
 Rede privada na AWS, com uma faixa de endereços própria (`10.0.0.0/16`); nada entra ou sai sem um caminho criado.
 Analogia: o terreno murado da oficina. No kind, o papel era da rede do Docker. Ver
-[`infra/aws/cluster/main.tf`](../../infra/aws/cluster/main.tf).
+[`main.tf` do workshop-infra-k8s](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/main.tf).
 
 ### Subnet pública x privada e route table
 
@@ -798,7 +806,7 @@ almoxarifado. EKS e RDS exigem subnets em 2 AZs.
 
 Firewall preso a cada recurso: "quem pode entrar, por qual porta". O do RDS libera 3306 só para o security group dos
 nodes do EKS, não para um IP. Analogia: o porteiro do almoxarifado que só deixa entrar quem tem crachá de mecânico.
-Ver [`infra/aws/database/main.tf`](../../infra/aws/database/main.tf).
+Ver [`main.tf` do workshop-infra-db](https://github.com/workshop-ms-soat17/workshop-infra-db/blob/dev/main.tf).
 
 ### Node group gerenciado
 
@@ -809,7 +817,7 @@ a sessão do lab acaba; o control plane continua. Analogia: a equipe de mecânic
 
 O state vai para um bucket S3, para que o PC e a pipeline usem o mesmo e para que ele não se perca (state perdido =
 recursos órfãos cobrando). `use_lockfile` grava um `.tflock` durante o `apply` e recusa um segundo `apply`
-simultâneo. O bucket é criado pelo AWS CLI ([`infra/aws/bootstrap/README.md`](../../infra/aws/bootstrap/README.md)),
+simultâneo. O bucket é criado pelo AWS CLI ([`bootstrap/README.md` do workshop-infra-k8s](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md)),
 porque a SCP do lab impede o Terraform de gerenciá-lo (ovo e galinha resolvido fora do Terraform). Analogia: o livro de OS
 sai da gaveta do mecânico e vai para o arquivo central, com "em uso por..." na capa.
 
@@ -828,7 +836,7 @@ cluster (a role `voclabs` do lab) vira admin; a pipeline, com credenciais da mes
 Política da *organização* dona da conta (aqui, a AWS Academy), aplicada acima de qualquer permissão da role. Um
 `explicit deny` numa SCP vence qualquer `allow` da LabRole e não tem contorno no nosso código. Foi o que barrou o
 `aws_s3_bucket` (leitura do Object Lock negada). Analogia: o crachá do mecânico (role) permite, mas o regulamento do
-shopping onde fica a oficina (SCP) proíbe. Ver [`infra/aws/bootstrap/README.md`](../../infra/aws/bootstrap/README.md).
+shopping onde fica a oficina (SCP) proíbe. Ver [`bootstrap/README.md` do workshop-infra-k8s](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md).
 
 ### `tainted` (Terraform)
 
@@ -856,7 +864,7 @@ O Terraform só apaga o que ele mesmo criou e anotou no state. O Load Balancer d
 apaga esse LB: ele vira um **recurso órfão**, continua cobrando e trava a remoção da VPC e das subnets. Por isso a
 ordem é inversa à da criação: app (`kubectl delete`, que faz o Kubernetes apagar o LB) → `database` → `cluster`.
 Analogia: antes de devolver o galpão alugado, desmonte a recepção que você montou por conta própria; o dono só leva o
-que está no contrato. Ver [`infra/aws/bootstrap/README.md`](../../infra/aws/bootstrap/README.md).
+que está no contrato. Ver [`bootstrap/README.md` do workshop-infra-k8s](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/bootstrap/README.md).
 
 ### Alias de comando (`curl` no PowerShell)
 
@@ -866,3 +874,565 @@ confirmação e devolve uma tabela em vez do JSON). `curl.exe` pula o alias e ch
 `PS`, alias de `Get-Process`: colar a saída do terminal (linhas `PS E:\...>`) de volta no PowerShell faz ele tentar
 executar cada linha. Analogia: pedir "a chave 10" e receber uma chave de outro jogo que tem o mesmo apelido na
 oficina. Ver [`local-kubernetes.md`](../setup/local-kubernetes.md#pré-requisitos).
+
+## Fase 3: autenticação serverless, observabilidade e organização
+
+### API Gateway _(introdução)_
+
+Porta única na frente das APIs: recebe toda requisição, decide para qual destino ela vai (roteamento) e pode aplicar
+regras antes de deixá-la passar (limite de requisições, validação de token). Analogia: a recepção da oficina; nenhum
+cliente entra direto no box. Exigido pela fase 3 na frente da app e da Lambda de autenticação.
+
+### Serverless e Function (Lambda) _(introdução)_
+
+Código que só roda quando é chamado, sem servidor ligado o tempo todo; a nuvem sobe a execução, cobra por chamada e
+desliga. Na AWS, o serviço se chama Lambda. Analogia: o guincho terceirizado, chamado e pago por serviço. Na fase 3,
+a Lambda valida o CPF, consulta o cliente no banco e devolve um JWT.
+
+### Observabilidade: métricas, logs e traces _(introdução)_
+
+Capacidade de entender o sistema por dentro a partir de três sinais: **métricas** (números ao longo do tempo, ex.:
+latência, CPU), **logs** (registro do que aconteceu) e **traces** (o caminho de uma requisição pelos componentes).
+Analogia: o painel do carro, o histórico do scanner e o roteiro da OS pelos boxes. Ferramenta escolhida: New Relic.
+
+### Correlação de requisições (traceId)
+
+Um identificador único criado na entrada da requisição e repetido em toda linha de log e em todo trace que ela
+gerar; com ele, um filtro mostra a história completa de uma chamada. Analogia: o número da OS anotado em cada peça e
+em cada serviço do carro.
+
+### Branch protection e Pull Request obrigatório
+
+Regra do GitHub que proíbe commit direto em uma branch (ex.: `main`) e exige Pull Request, com revisão e pipeline
+verde, para o merge. Analogia: nenhum carro é entregue sem a vistoria do chefe. No plano gratuito do GitHub, essa
+regra e os *environments* só valem em repositórios **públicos**.
+
+### Ambientes de homologação e produção
+
+Duas cópias do sistema: homologação (teste, com dados fictícios) e produção (uso real). Uma mudança passa primeiro
+pela homologação e só depois chega à produção. Analogia: o test-drive antes de devolver o carro ao cliente. Na fase
+3, os avaliadores aceitaram **um único ambiente** (`hml`): a `dev` faz deploy manual nele para validar, e o merge na
+`main` faz o deploy automático ([ADR-010](../adr/ADR-010-repositorios-e-ci-cd-da-fase-3.md)).
+
+### `workflow_dispatch` e deployment branches
+
+`workflow_dispatch` é o gatilho que põe um botão **Run workflow** na aba Actions, para rodar a pipeline à mão
+escolhendo a branch. Só aparece se o arquivo do workflow estiver na branch padrão. As **deployment branches** de um
+environment dizem quais branches podem usar os segredos dele (no `hml`: só `dev` e `main`). Analogia: o test-drive
+só sai quando o chefe libera, e só com carro que passou pela vistoria.
+
+### GitHub Organization
+
+Conta compartilhada do GitHub que agrupa repositórios e pessoas, com papéis (owner, membro) e *secrets* no nível da
+organização, valendo para vários repositórios. Gratuita no plano Free. Resolve o problema da fase 2 (sem admin no
+repositório do grupo, sem environments nem secrets). Analogia: a rede de oficinas com uma administração central.
+Credenciais temporárias do lab: ver [Credenciais temporárias (STS)](#credenciais-temporárias-sts).
+
+### Execution role e trust policy
+
+Toda Lambda roda "vestindo" uma role, que define o que ela pode fazer (ler segredo, gravar log). A **trust policy**
+da role diz **quem pode vestir**: no lab, a `LabRole` confia em `lambda.amazonaws.com`, e como `iam:CreateRole` é
+negado, a Lambda da fase 3 usa a `LabRole`. Analogia: o crachá só funciona para quem está na lista do RH.
+
+### Resource-based policy (`lambda add-permission`)
+
+O contrário da trust policy: o próprio recurso diz **quem pode chamá-lo**. Sem autorizar o API Gateway na Lambda, o
+Gateway recebe a requisição, mas leva "não autorizado" ao chamar a função e responde 500. Analogia: o aviso na porta
+do box "só a recepção traz carros aqui".
+
+### Lambda na VPC e ENI
+
+Para alcançar recursos privados (o RDS), a Lambda entra na VPC: a AWS cria uma placa de rede (ENI) dela na subnet,
+com IP privado e Security Group. Ela **não recebe IP público**: para chegar à internet ou a APIs da AWS (Secrets
+Manager), precisa de subnet privada com NAT ou de um VPC endpoint. As ENIs somem sozinhas até ~20 min depois de
+apagar a função. Analogia: o mecânico no pátio fechado alcança o almoxarifado, mas só fala com fornecedor pela
+portaria.
+
+### HTTP API x REST API (API Gateway)
+
+Dois tipos de API Gateway. O HTTP API é mais simples e barato e tem *quick create* (API, rota padrão e stage
+`$default` com deploy automático num comando); o REST API tem mais recursos (validação, cache, planos de uso). Na
+fase 3 usamos o HTTP API.
+
+### VPC Link
+
+Túnel do API Gateway (fora da VPC) até um balanceador **privado** dentro dela, para a app não precisar de endereço
+público. No HTTP API, só aceita NLB/ALB (não o Classic LB). Não existe em todas as AZs: no lab, `use1-az3` recusou.
+Analogia: o corredor interno da recepção até o pátio, sem passar pela rua.
+
+### Nome x ID de zona de disponibilidade
+
+O nome (`us-east-1a`) é um apelido embaralhado **por conta**; o ID (`use1-az1`) é o datacenter físico, igual em
+todas as contas. Restrições de serviço (EKS, VPC Link) valem pelo ID, então documentá-las pelo ID. Analogia: "filial
+A" na agenda de cada cliente x o endereço da filial.
+
+### Secrets Manager x SSM Parameter Store
+
+Dois cofres de segredos da AWS. O Secrets Manager cobra US$ 0,40/segredo/mês e tem rotação automática; o Parameter
+Store `SecureString` é criptografado (KMS) e gratuito no nível padrão. `--force-delete-without-recovery` apaga sem a
+lixeira de 7–30 dias. Ambos funcionam no Learner Lab. **Rotação** = trocar a senha periodicamente para que um
+vazamento perca a validade; o Secrets Manager faz isso sozinho, mas exige Lambda de rotação com role própria (o lab
+não permite). Decisão: SSM para a Lambda
+([RFC-003](../rfc/RFC-003-nuvem-e-limitacoes-do-learner-lab.md), decisão 2, 2026-12-11).
+
+### OIDC do GitHub Actions
+
+Forma de a pipeline receber credenciais AWS sem guardar chave: o GitHub apresenta um token assinado e a AWS entrega
+uma role. Exige criar provedor OIDC e role; no lab `iam:CreateRole` é negado, então a pipeline usa as
+[credenciais temporárias](#credenciais-temporárias-sts) da sessão como secrets.
+
+### Monorepo x polyrepo
+
+Monorepo é um repositório com todas as partes do sistema; polyrepo é um repositório por parte. A fase 2 era monorepo
+(app, `infra/`, `k8s/`, `docs/`); a fase 3 exige polyrepo (Lambda, infra K8s, infra banco, app), com dependências
+entre eles pelo state remoto. Analogia: uma oficina única x uma rede com unidades especializadas. Decidido na
+[ADR-010](../adr/ADR-010-repositorios-e-ci-cd-da-fase-3.md).
+
+### Docs-as-code (documentação como código)
+
+Documentação em Markdown, versionada no git e revisada por PR, ao lado do código que descreve, para os dois mudarem
+juntos e não haver *drift*. Documento acoplado ao código (spec, OpenAPI, Postman) fica no repositório do código; o
+transversal (RFC, ADR, diagramas) fica num lugar central, no projeto o `docs/` da app. Analogia: o manual colado no
+elevador x o regulamento da rede guardado na sede.
+
+### Runtime e cold start (Lambda)
+
+**Runtime** é o ambiente que executa o código da função numa linguagem (Python, Java, Node…). No runtime
+**gerenciado**, a AWS mantém a linguagem atualizada; no runtime **próprio** (`provided.al2023`, usado por Go), você
+entrega um binário. **Cold start** é o atraso da primeira chamada depois de a função ficar ociosa: a AWS cria o
+ambiente e carrega a linguagem antes de executar. Analogia: ligar o elevador hidráulico de manhã antes do primeiro
+carro. Ver [RFC-004, Questão 5](../rfc/RFC-004-autenticacao-de-cliente-por-cpf.md).
+
+### RFC (Request for Comments)
+
+Documento de *discovery* que compara opções para um problema ainda aberto e pede revisão antes de decidir. Nasce
+`Draft`; decisões arquiteturais significativas (difíceis de reverter, que afetam vários módulos/repositórios ou com
+trade-off real) viram ADR (a "ata"); decisões pequenas e locais ficam registradas na própria RFC (ex.: SSM como
+cofre da Lambda, na RFC-003). O detalhe de implementação vai para a spec SDD. Analogia: o
+orçamento com alternativas que o cliente analisa antes de aprovar. Ex.:
+[RFC-004](../rfc/RFC-004-autenticacao-de-cliente-por-cpf.md).
+
+### HS256 x RS256 e JWKS
+
+Dois jeitos de assinar um JWT. HS256 usa **um segredo compartilhado**: quem valida também consegue emitir. RS256
+usa **par de chaves**: só quem tem a privada emite, e qualquer um valida com a pública, publicada num endereço
+**JWKS**. O autorizador JWT nativo do HTTP API exige JWKS, por isso a fase 3 segue com HS256 validado na app.
+Analogia: chave mestra copiada x carimbo único com cópia autenticada para conferência.
+
+### Lambda Authorizer
+
+Função que o API Gateway chama **antes** de rotear, para decidir se a requisição passa (pode guardar a resposta em
+cache). Barra token inválido na borda, ao custo de mais uma peça e mais latência. Alternativa registrada na
+[RFC-004](../rfc/RFC-004-autenticacao-de-cliente-por-cpf.md).
+
+### NLB (Network Load Balancer) interno
+
+Balanceador da AWS que repassa conexões TCP sem olhar o conteúdo HTTP. "Interno" significa só com IP privado,
+alcançável de dentro da VPC. É o tipo que o VPC Link do HTTP API aceita, por isso substitui o Classic LB público da
+fase 2. Analogia: o portão dos fundos que só abre para o corredor interno da recepção. Ver
+[ADR-009](../adr/ADR-009-api-gateway-e-padrao-de-comunicacao.md).
+
+### APM e agente
+
+APM (*Application Performance Monitoring*) é o monitoramento da aplicação por dentro: tempo por endpoint, erros,
+consultas ao banco, traces. Normalmente coletado por um **agente** (no Java, um `.jar` ativado com `-javaagent`) que
+roda junto da JVM sem mudar o código. Analogia: o scanner ligado na tomada OBD do carro. Recomendado na
+[RFC-005](../rfc/RFC-005-observabilidade-com-new-relic.md).
+
+### OpenTelemetry
+
+Padrão aberto, que não pertence a nenhum fornecedor, para gerar e enviar métricas, logs e traces (protocolo OTLP).
+Permite trocar a ferramenta de monitoramento sem reinstrumentar a app. Alternativa ao agente do New Relic na
+[RFC-005](../rfc/RFC-005-observabilidade-com-new-relic.md).
+
+### NRQL e monitor sintético
+
+NRQL é a linguagem de consulta do New Relic, parecida com SQL (`SELECT count(*) FROM Log WHERE ... FACET status`),
+usada em dashboards e alertas. **Monitor sintético** é um robô do New Relic que chama uma URL de tempos em tempos e
+alerta se ela parar de responder (uptime). Analogia: o cliente-oculto que liga para a oficina a cada minuto.
+
+### Remote (`origin`, `upstream`)
+
+Apelido local para o endereço de um repositório remoto. Por convenção, `origin` é o seu repositório principal e
+`upstream` é o repositório de onde o seu veio. Renomear um remote só muda o apelido no seu PC, nada no GitHub. Depois
+do passo 2: `origin` = Organization `workshop-ms-soat17`, `upstream` = repositório do grupo (só leitura, para trazer
+mudanças dos colegas), `fork-fase2` = fork antigo. Analogia: os contatos salvos na agenda da oficina.
+
+### Repositório novo com histórico x fork
+
+Um fork fica ligado ao original (*fork network*): o PR aponta para o original por padrão e o Actions começa
+desligado. Enviar as branches para um repositório **vazio** recria todos os commits (autores, datas, mensagens) sem
+esse vínculo. Analogia: a franquia amarrada à marca-mãe x a oficina própria que copiou o prontuário dos carros.
+Escolhido no passo 2 (opção B).
+
+### `git subtree split`
+
+Cria uma branch só com o histórico de uma pasta, que vira a raiz. Foi assim que `infra/aws/cluster` e
+`infra/aws/database` viraram os repositórios `workshop-infra-k8s` e `workshop-infra-db` levando os commits da fase
+2. Analogia: tirar do arquivo geral só as fichas de um elevador e montar a pasta dele.
+
+### Ruleset e required status check
+
+Forma atual de proteção de branch no GitHub: um conjunto de regras (exigir PR, bloquear force push e deleção, exigir
+check verde) aplicado a um padrão de branch. No plano Free, só em repositório público e só no nível do repositório.
+**Required status check** é um job (aqui, `Quality gate`) que precisa estar verde para liberar o merge; só aparece
+para escolha depois de rodar uma vez. Com a lista de exceções (*bypass list*) vazia, nem o owner pula a regra.
+
+### Visibilidade de pacote no GHCR e `ImagePullBackOff`
+
+Numa Organization, a imagem publicada no [GHCR](#ghcr) nasce **privada** (no fork pessoal ela herdou a visibilidade
+pública do repositório). Sem `imagePullSecrets`, o cluster baixa sem login, recebe 401 e o pod fica em
+`ErrImagePull` → `ImagePullBackOff`: tenta de novo em intervalos cada vez maiores. Correção do passo 2: tornar o
+pacote público. Analogia: a peça presa num almoxarifado trancado, com o mecânico parado esperando.
+
+### Maven Wrapper (`./mvnw`)
+
+Script que, no começo do build, baixa a versão exata do Maven definida em `.mvn/wrapper/maven-wrapper.properties`, para
+o projeto não depender de um Maven instalado. Se o download do Maven Central falhar (instabilidade de rede do runner),
+o build cai em segundos com `wget: Failed to fetch`, sem relação com o código: basta **Re-run failed jobs**.
+
+### Bloco `validation` (Terraform)
+
+Regra presa a uma variável, conferida **antes** de criar qualquer recurso: se o valor não cumprir a condição, o
+`plan` para com a mensagem escrita por nós. No `workshop-infra-k8s`, `availability_zone_ids` exige exatamente 2 zonas
+e recusa `use1-az3`, em vez de a AWS recusar o EKS ~10 min depois. Analogia: a recepção confere se a oficina atende
+aquele modelo antes de abrir a OS, e não depois de desmontar o motor.
+
+### Hashes do lock file (`h1:` e `zh:`) e `-lockfile=readonly`
+
+O `.terraform.lock.hcl` guarda a versão exata de cada provider e suas "impressões digitais": `zh:` é o hash de cada
+`.zip` publicado no Registry, e `h1:` é o hash do conteúdo instalado, um por plataforma (Linux, Windows, Mac).
+`terraform providers lock -platform=...` grava os hashes de várias plataformas, e `init -lockfile=readonly` faz o
+`init` falhar se o lock não bater, em vez de reescrevê-lo em silêncio. Usado nas pipelines dos repositórios de infra
+(feature `terraform-pipeline-delivery`, D16).
+
+### `needs`, `if` e saída de step (`$GITHUB_OUTPUT`)
+
+`needs: static` faz um job esperar outro passar: com o código mal formatado, nada toca na AWS. O `if` decide **se**
+um job ou step roda (por exemplo, o `plan` só em `pull_request`). Um step grava `valid=true` em `$GITHUB_OUTPUT`, e os
+steps seguintes leem `steps.<id>.outputs.valid`: é assim que o `plan` "pula" sem ficar vermelho quando o lab está
+desligado. Analogia: o mecânico só começa depois que a recepção confere a OS (`needs`), e cada setor só atende o tipo
+de serviço dele (`if`).
+
+### Resumo da execução (`$GITHUB_STEP_SUMMARY`)
+
+Arquivo em Markdown que cada step pode completar; o conteúdo aparece formatado na página do run, acima dos logs.
+Nos repositórios de infra, mostra o aviso "Terraform plan skipped" ou a linha `Plan: X to add...`. Só leva valores
+seguros: nomes de recursos, nunca endpoints, ARNs ou senhas.
+
+### Chave de cache (`actions/cache`)
+
+O cache guarda uma pasta entre execuções sob uma **chave**; mesma chave = reaproveita, chave nova = baixa de novo. A
+chave usa o hash do arquivo que define a versão (`.terraform.lock.hcl` para os providers,
+`maven-wrapper.properties` para o Maven), então uma versão nova nunca reaproveita um download velho. Motivo: as
+falhas de rede de 09/12 (download do Maven e timeout no Terraform Registry).
+
+### Precedência de secrets no GitHub
+
+Um secret com o mesmo nome em mais de um nível é resolvido assim: **environment > repositório > Organization**. Um
+`AWS_SESSION_TOKEN` antigo esquecido num environment esconde o da Organization, e a pipeline usa a credencial vencida
+sem avisar. Por isso as credenciais do lab existem só na Organization. Analogia: o recado colado na bancada do
+mecânico vale mais do que o aviso no mural da recepção, mesmo desatualizado.
+
+### Finalizer (Kubernetes)
+
+Trava que impede o Kubernetes de terminar de apagar um objeto até alguém concluir uma limpeza. O Service do tipo
+`LoadBalancer` tem uma: o namespace só some depois que a AWS apagou o load balancer. Por isso o `destroy` do
+`workshop-infra-db`, que apaga o namespace `workshop`, já remove a aplicação e o load balancer numa execução só.
+
+### `jq -e` como teste
+
+O `jq` lê JSON; com `-e`, termina com erro quando o resultado é vazio, `null` ou `false`. Com `pipefail`, isso faz o
+step falhar: `aws s3 cp <state> - | jq -e '.outputs.cluster_name.value | strings'` só passa se o `workshop-infra-k8s`
+já tiver sido aplicado (pré-condição D7). O state vai direto para o `jq` e nunca é impresso.
+
+### Drift (Terraform)
+
+Diferença entre o que o state diz que existe e o que existe de verdade na AWS, quase sempre porque alguém mexeu
+fora do Terraform (console, CLI). Aparece no `plan` como `to change` num recurso que ninguém alterou no código.
+Verbos do plano: `to add` = não existe; `to change` = existe, mas difere; `to destroy` = sai (replace = destroy +
+add). Por isso o `apply` da `main` deve dar `0 changed` depois da promoção
+([implementation-plan, CP8](../features/platform/terraform-pipeline-delivery/implementation-plan.md)).
+
+### Teste com pior caso inofensivo
+
+Ao testar uma guarda ou permissão, escolha a ação cujo pior resultado não causa dano se a hipótese estiver errada.
+No CP9, a credencial vencida foi testada com `destroy` (state vazio = nada a apagar), e não com `apply` (recriaria o
+ambiente e gastaria crédito). Analogia: testar a chave trancando uma garagem vazia, não dando partida num carro.
+
+### Revisão por amostragem de risco
+
+Em vez de ler todos os logs, identifica-se **onde** o dado sensível pode aparecer (ARNs do `plan`,
+`update-kubeconfig`) e confirma-se que todos os runs passam pelo **mesmo** mecanismo de proteção (`add-mask`); aí uma
+amostra de cada fonte vira evidência. O que não foi lido entra como risco residual aceito, registrado, e não como
+"tudo conferido" ([implementation-plan, CP11](../features/platform/terraform-pipeline-delivery/implementation-plan.md)).
+
+### Emissor do token (`iss`) e segredo por emissor
+
+O `iss` é a claim do JWT que diz **quem fabricou** o token. Com a autenticação por CPF, a app passa a ter dois
+emissores: ela própria (login por usuário e senha) e a Lambda (`workshop-customer-auth`), cada um com o próprio
+segredo HS256. A app só aceita o token da Lambda se ele for `CUSTOMER`, então um vazamento do segredo da Lambda não
+permite forjar `ADMIN`. Analogia: crachá de visitante emitido pela portaria nunca vale como crachá de gerente
+([functional-spec](../features/identity/customer-cpf-authentication/functional-spec.md), RFC-004 decisão 4).
+
+### Enumeração (de usuários/CPFs)
+
+Descobrir quais identificadores existem testando muitos valores e comparando as respostas. Se "CPF não cadastrado"
+e "cliente inativo" respondessem diferente, a resposta vazaria quem é cliente da oficina (dado pessoal, LGPD). Por
+isso os dois casos respondem igual, e o Gateway limita a taxa de tentativas
+([functional-spec](../features/identity/customer-cpf-authentication/functional-spec.md)).
+
+### `kid` (key ID) e key locator
+
+Campo do **cabeçalho** do JWT que diz qual chave confere a assinatura. A app lê o `kid` antes de verificar e escolhe
+o segredo: sem `kid` = segredo da app (tokens atuais); `workshop-customer-auth` = segredo da Lambda, e aí só vale
+`CUSTOMER`. No jjwt, quem faz essa escolha é o *key locator*. Analogia: a etiqueta "carimbo da portaria" no crachá diz
+qual carimbo comparar ([technical-spec](../features/identity/customer-cpf-authentication/technical-spec.md), D4).
+
+### View e `GRANT` (menor privilégio no banco)
+
+Uma **view** é uma consulta salva que se comporta como tabela: `customer_auth_view` mostra só ID, documento e
+situação do cliente. O `GRANT SELECT` dá ao usuário `customer_auth_reader` permissão **só de leitura e só nessa
+view**: ele não escreve nem vê nome, contato ou OS. Analogia: o porteiro consulta uma lista com nome de quem pode
+entrar, sem acesso ao fichário completo da oficina (RFC-004, 3B).
+
+### Callback do Flyway (`afterMigrate`)
+
+Código que o Flyway executa **depois** das migrations, a cada subida da app. Diferente de uma migration, não é
+versionado nem tem checksum, então pode usar uma senha vinda de variável de ambiente sem gravá-la em arquivo. Aqui
+cria e atualiza o usuário somente-leitura da Lambda, porque só a app tem rota de rede e permissão no RDS (D3).
+
+### Throttling por rota no HTTP API
+
+Limite de requisições (taxa por segundo + rajada) que o API Gateway aplica **à rota inteira**, somando todos os
+clientes. Freia força bruta no `POST /auth/customer`, mas um atacante também pode esgotar o limite e atrasar clientes
+legítimos; o HTTP API não aceita WAF para limitar por IP (evolução: REST API + WAF).
+
+### Principal e `@AuthenticationPrincipal(expression = ...)`
+
+O *principal* é o "quem é você" de uma requisição autenticada, guardado pelo Spring Security. Passou de um `UUID`
+solto para `AuthenticatedPrincipal` (ID, tipo `USER_ACCOUNT`/`CUSTOMER`, papel, `linkedDomainId`). Um controller de
+outro módulo pega só um campo com uma expressão SpEL, `@AuthenticationPrincipal(expression = "subjectId")`, sem
+importar o tipo do `identity`, e a fronteira do Modulith fica intacta. Analogia: a ficha diz "funcionário nº X" ou
+"cliente nº Y", e o almoxarifado só copia o número de que precisa.
+
+### Assinatura válida x conteúdo válido
+
+A assinatura prova **quem fabricou** o token, não que o conteúdo faz sentido. Por isso a app, depois de verificar,
+ainda confere `iss`, `role` e a presença de `exp`: o jjwt **não exige** `exp` por padrão, então um token sem ele
+valeria para sempre ([`JwtTokenIssuer`](../../src/main/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/security/JwtTokenIssuer.java)).
+
+### Operação idempotente
+
+Rodar uma vez ou cem vezes dá o mesmo resultado. O callback do leitor roda a cada subida da app, então usa
+`CREATE USER IF NOT EXISTS` (cria só se faltar) e `ALTER USER ... IDENTIFIED BY` (grava sempre a senha atual): a
+segunda subida não falha, e uma senha rotacionada entra sozinha no próximo deploy
+([`CustomerAuthReaderCallback`](../../src/main/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/persistence/CustomerAuthReaderCallback.java)).
+Analogia: conferir "o carro está no elevador?" antes de subir, em vez de tentar subir de novo um carro que já está lá.
+
+### Defesa em profundidade (validar mesmo com parâmetro)
+
+Várias barreiras independentes, para que a falha de uma não abra tudo. A senha vai como parâmetro (`?`), que o
+driver escapa, e mesmo assim o callback confere o formato (só letras e números); o nome do schema não pode ser
+parâmetro, então é validado (`[A-Za-z0-9_]`) antes de entrar no `GRANT`. Barreira contra injeção de SQL.
+
+### Stage do API Gateway (`$default` e `auto_deploy`)
+
+Versão publicada de uma API, com URL e configurações próprias (como o throttling). O stage `$default` responde na
+raiz da URL, sem prefixo como `/prod`. Com `auto_deploy = true`, toda rota nova que outro repositório pendurar na API
+já passa a valer; sem isso, ela ficaria salva mas invisível até um *deployment* manual. Analogia: o balcão de
+atendimento que já vale cada serviço novo do cardápio, sem reimprimir a tabela
+([`workshop-infra-k8s/http_api.tf`](https://github.com/workshop-ms-soat17/workshop-infra-k8s/blob/dev/http_api.tf)).
+
+### Segredo gerado uma vez, entregue às duas pontas
+
+A senha do `customer_auth_reader` nasce num só lugar (`random_password` do `workshop-infra-db`) e é entregue a quem
+**cria** o usuário (a app, pelo Secret `workshop-db`) e a quem **se conecta** com ele (a Lambda, pelo parâmetro SSM
+`SecureString`). Como a origem é única, as duas pontas nunca divergem, e ninguém copia senha à mão. A Lambda recebe só
+o **nome** do parâmetro: o valor não vira variável de ambiente, que fica visível no console.
+Analogia: a chave do cofre é cortada uma vez e uma cópia vai para o gerente e outra para o porteiro.
+
+### Reaproveitamento entre invocações (Lambda)
+
+Complementa [Runtime e cold start](#runtime-e-cold-start-lambda): depois do cold start, a AWS reaproveita o ambiente
+enquanto houver tráfego. Tudo o que fica fora da função `handler` (variável global `_service`) sobrevive entre
+chamadas: os segredos do SSM e a conexão MySQL são buscados uma vez só. Analogia: o mecânico que abre a caixa de
+ferramentas no começo do turno, e não a cada carro
+([`src/auth/handler.py`](https://github.com/workshop-ms-soat17/workshop-auth-lambda)).
+
+
+### Ambiente virtual Python (`.venv`)
+
+Pasta com um Python e bibliotecas só deste projeto, para as versões fixadas em `requirements*.txt` não brigarem com
+outros projetos do PC. Não vai para o Git (`.gitignore`). Analogia: a bancada separada para cada carro, com as peças
+daquele modelo.
+
+### Dígitos Unicode e `re.ASCII`
+
+No Python, `\d` aceita qualquer dígito Unicode (por exemplo `１`, de largura cheia), não só 0–9. Sem `re.ASCII`, a
+Lambda aceitaria um CPF que o `TaxId` do Java recusa, e as duas pontas divergiriam. Lição: validação replicada em duas
+linguagens precisa de testes com casos de borda das duas.
+
+### Integração `AWS_PROXY` e rota do HTTP API
+
+A **rota** (`POST /auth/customer`) diz qual pedido o Gateway aceita; a **integração** diz para onde ele vai. Em
+`AWS_PROXY` o Gateway entrega o pedido inteiro à Lambda (corpo, cabeçalhos) e devolve a resposta dela sem mexer;
+o formato `2.0` é o evento enxuto do HTTP API. A permissão de invocação (ver
+[Resource-based policy](#resource-based-policy-lambda-add-permission)) fica restrita a esta API, método e caminho.
+Analogia: a recepção (rota) e o encaminhamento ao mecânico certo (integração)
+([`terraform/main.tf`](https://github.com/workshop-ms-soat17/workshop-auth-lambda)).
+
+### Pacote da Lambda: dependências para a plataforma de destino
+
+A Lambda roda em Linux x86_64; o PC é Windows. `pip install --target --platform manylinux2014_x86_64 --only-binary`
+baixa as bibliotecas **para a Lambda**, não para quem empacota, e recusa qualquer coisa que precise compilar.
+`--no-compile` evita arquivos `.pyc` com data, para o zip só mudar quando o código muda (e o Terraform não publicar
+versão nova à toa). Analogia: comprar a peça do modelo do carro do cliente, não a do carro do mecânico
+([`scripts/build-package.sh`](https://github.com/workshop-ms-soat17/workshop-auth-lambda)).
+
+### Forçar ambientes novos ao rotacionar um segredo em cache
+
+Se a função guarda o segredo em memória, trocar o valor no SSM não basta: ambientes quentes seguem com o antigo. Pôr a
+**versão** do parâmetro numa variável de ambiente faz a rotação mudar a configuração da função, e a AWS descarta os
+ambientes antigos. Analogia: trocar o segredo do cofre e também recolher os bilhetes com a senha velha.
+
+### Injeção de SQL: parâmetro `?` para valores, lista permitida para nomes
+
+O `?` (*prepared statement*) não esconde o dado: ele **separa dado de código**. O comando chega fechado ao banco e o
+valor entra só como texto, então `abc'; DROP ...` vira uma senha estranha, nunca um comando. O `?` só serve para
+**valores**; nomes de schema/tabela fazem parte da estrutura e precisam ser concatenados, por isso passam antes por uma
+lista do que é permitido (`[A-Za-z0-9_]`), sem crase, aspas ou `;`. Analogia: o campo "observações do cliente" da
+ficha nunca vira ordem para o mecânico
+([`CustomerAuthReaderCallback`](../../src/main/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/persistence/CustomerAuthReaderCallback.java)).
+
+### Canal lateral de tempo (*timing*)
+
+Informação que vaza pelo **tempo** de resposta, e não pela resposta. Se CPF desconhecido e cliente inativo tivessem o
+mesmo 401, mas um deles respondesse sem ir ao banco, o atacante cronometraria e voltaria a enumerar CPFs. Por isso os
+dois fazem a mesma consulta e só depois o código decide. Analogia: o atendente que diz "não posso informar" nos dois
+casos, mas num deles vai até o arquivo
+([`src/auth/handler.py`](https://github.com/workshop-ms-soat17/workshop-auth-lambda)).
+
+### Erro engolido (`|| true`)
+
+`|| true` faz o script seguir mesmo se o comando falhar. Serve quando a falha é esperada, mas esconde também as outras:
+o `destroy` dizia "segredo removido" até com credencial vencida. O certo é tolerar só o erro esperado
+(`ParameterNotFound`) e falhar no resto. Analogia: marcar "peça devolvida" na ficha sem conferir a prateleira.
+
+### Teste de carga de dentro do cluster
+Um pod temporário do k6 chama o Service direto, sem passar pelo API Gateway. Pela porta da frente, o limite de
+requisições responderia `429` e a aplicação nunca sentiria a carga. Na oficina: para testar quantos carros os mecânicos
+aguentam, colocam-se carros direto no pátio, porque a recepção só deixa entrar alguns por minuto. Usado em
+[load-testing-hpa.md](../operations/load-testing-hpa.md#na-aws).
+
+### Smoke test que espera um erro (`401`)
+
+O sucesso de um teste pode ser uma resposta de erro, se ela só existir quando tudo funcionou. O `401` da Lambda sai
+depois de ler o SSM e consultar o banco; o `400` sai **antes** da consulta, então não provaria o banco. Analogia: o
+atendente só diz "não achei seu cadastro" depois de abrir o arquivo
+([`terraform.yml`](https://github.com/workshop-ms-soat17/workshop-auth-lambda)).
+
+### Teste dependente de ordem
+
+Teste que só passa se rodar antes (ou depois) de outro, em geral por dividir dados fixos num banco compartilhado. O nosso
+passava no Windows e falhava no Linux, porque a ordem das classes muda. Rodar em ordem inversa ajuda a achar. Analogia:
+dois clientes com a mesma vaga marcada; só dá problema quando o outro chega primeiro
+([`CustomerAuthViewMigrationTest`](../../src/test/java/br/com/fiap/workshop_management_system/identity/auth/infrastructure/persistence/CustomerAuthViewMigrationTest.java)).
+
+### Autenticado x autorizado, e negar por padrão
+
+Autenticado = sabemos quem é; autorizado = pode fazer aquilo. Uma rota que exige só "estar autenticado" aceita qualquer
+papel. "Negar por padrão" é o contrário: rota sem regra fica fechada. Analogia: o crachá de visitante abre a portaria,
+não o caixa. Aqui: `/api/catalog-services` não tem regra própria no
+[`SecurityConfig`](../../src/main/java/br/com/fiap/workshop_management_system/identity/SecurityConfig.java) e aceita até
+um cliente ([CP10](../features/identity/customer-cpf-authentication/implementation-plan.md)).
+
+### Checagem de posse (e a falha IDOR)
+
+Conferir se o recurso pedido pertence a quem pede, não só se o papel pode usar a rota. Sem ela existe a falha IDOR
+(*Insecure Direct Object Reference*): basta trocar o ID na URL para ver o dado de outra pessoa. Analogia: o balcão
+confere se a OS está no nome de quem pergunta. Recurso alheio responde `404`, não `403`, para não confirmar que existe.
+Aqui: [`customer-ownership-check`](../features/identity/customer-ownership-check/functional-spec.md).
+
+### Falha fechada (*fail closed*)
+
+Quando falta informação ou algo dá errado, o sistema nega o acesso em vez de liberar. Analogia: se o balcão não consegue
+confirmar de quem é a OS, ele não a mostra. Aqui: cliente sem vínculo ou papel desconhecido não acessa nada
+([technical-spec da `customer-ownership-check`](../features/identity/customer-ownership-check/technical-spec.md)).
+
+### Teste vermelho primeiro
+
+Escrever o teste antes da correção e vê-lo falhar pelo motivo esperado. Se ele nunca falhou, não há prova de que detecta
+o problema. Analogia: testar o alarme abrindo a porta antes de confiar nele. Aqui: o teste do catálogo recebeu `201` onde
+esperava `403`, e só então a regra foi criada
+([CP1](../features/identity/customer-ownership-check/implementation-plan.md)).
+
+### Teste de mutação (defeito plantado)
+
+Estragar o código de propósito e conferir se algum teste falha; depois, desfazer. Se nenhum falha, o teste não protege
+nada. Analogia: soltar um parafuso para ver se a inspeção percebe. Aqui foi feito à mão no `AccessScope`
+([CP2](../features/identity/customer-ownership-check/implementation-plan.md)); ferramentas como o PIT automatizam.
+
+### HMAC e ataque de repetição (*replay*)
+
+Assinatura calculada com a mensagem e um segredo que só os dois lados têm. Prova quem enviou e que nada mudou no caminho;
+não esconde o conteúdo. Analogia: o carimbo que só a oficina e o parceiro possuem. A hora entra na assinatura e vale 5
+minutos, para que uma mensagem copiada não seja reenviada depois (*replay*). Aqui: o gateway externo que decide orçamentos
+([ADR-007](../adr/ADR-007-external-gateway-hmac-authentication.md)).
+
+### Entrada única e lista de rotas publicadas
+
+Todo acesso externo passa por um só ponto, e ele só encaminha os caminhos listados; o resto recebe `404` ali mesmo.
+Analogia: a oficina fecha a porta lateral, e a recepção só leva o visitante aos setores da lista. Só vale se a porta
+lateral fechar de verdade, por isso a app perde o endereço público. Aqui:
+[`api-gateway-application-routing`](../features/platform/api-gateway-application-routing/functional-spec.md).
+
+### Log de acesso
+
+Uma linha por requisição, escrita por quem a recebe: quando, qual rota, resposta e duração. Analogia: o caderno da
+portaria, que anota quem passou, mas não o conteúdo da pasta. Parâmetros da URL ficam fora porque podem levar dado
+pessoal (a busca de cliente usa `?document=<CPF>`). Aqui: regras de registro da
+[`api-gateway-application-routing`](../features/platform/api-gateway-application-routing/functional-spec.md).
+
+### Target group
+
+Lista de destinos de um load balancer, com a verificação de saúde de cada um. Analogia: a escala de atendentes da
+recepção; quem não responde à chamada sai da fila. Aqui: os nodes na porta `30080`, atrás do NLB
+([technical-spec](../features/platform/api-gateway-application-routing/technical-spec.md)).
+
+### Security groups encadeados
+
+Regra que libera o acesso por **origem** (outro security group), não por IP: VPC Link → NLB → nodes. Analogia: cada porta
+só abre para o crachá do setor anterior. Se um IP muda, a regra continua valendo
+([technical-spec](../features/platform/api-gateway-application-routing/technical-spec.md)).
+
+### Workflow reutilizável (`workflow_call`)
+
+Workflow do GitHub Actions chamado por outros, como uma função. Analogia: uma ficha de revisão padrão usada por duas
+equipes. Aqui: testar e gerar a imagem, usado pelo `cd.yml` e pelo `cd-aws.yml`
+([technical-spec](../features/platform/api-gateway-application-routing/technical-spec.md)).
+
+### `ApplicationRunner` e o momento da readiness
+
+Código que o Spring executa depois de montar a aplicação e **antes** de declará-la pronta. Se falhar, a aplicação não
+sobe. Analogia: a troca da fechadura feita antes de abrir a oficina. Aqui: a troca da senha do `admin`
+([CP2](../features/platform/api-gateway-application-routing/implementation-plan.md)).
+
+### Provider simulado (`mock_provider`)
+
+Recurso do `terraform test` que finge ser a AWS: executa o código sem credencial e sem criar nada, para conferir o que
+seria pedido. Analogia: ensaiar a montagem com peças de papelão. Não prova que a AWS aceita, só que o pedido está certo.
+Aqui: [CP4](../features/platform/api-gateway-application-routing/implementation-plan.md).
+
+### Gap lock e deadlock (InnoDB)
+
+No MySQL, `SELECT ... FOR UPDATE` de uma linha que **não existe** trava o **intervalo** onde ela entraria (*gap lock*).
+Duas transações podem travar o mesmo intervalo, e cada `INSERT` espera a outra: **deadlock**, e o banco cancela uma.
+Analogia: dois mecânicos reservam a mesma vaga vazia e cada um espera o outro sair. O H2 dos testes não reproduz isso.
+Visto na revisão do PR #10, em `ServiceOrderRepositoryImpl.save`.
+
+### Span, atributos e dado pessoal na telemetria
+
+**Span** é um trecho medido de um trace (ex.: uma requisição HTTP), com **atributos** como rota, código e `url.query`. O
+agente os preenche sozinho, então um CPF na URL (`/api/customers/identify?document=`) sai para o New Relic sem nenhuma
+linha de código nossa. A proteção é mascarar o parâmetro no agente.

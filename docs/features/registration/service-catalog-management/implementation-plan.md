@@ -123,6 +123,10 @@ A implementação original registrou JWT como dívida transversal. A PR #30 reso
 específico para `/api/catalog-services/**`, permanece permitida a qualquer papel autenticado. Alterar essa matriz requer
 decisão funcional própria, testes de segurança e atualização do SDD de JWT.
 
+**Adendo de 2026-12-18:** decisão tomada na feature
+[`customer-ownership-check`](../../identity/customer-ownership-check/implementation-plan.md) (CP1); escrita só para `MANAGER`
+e `ADMIN`.
+
 ## Checkpoint 6 — gates de qualidade e operação
 
 Status: `Completed`.

@@ -36,6 +36,8 @@ flowchart LR
 - **Autenticação:** usuários internos usam JWT com papéis (`MANAGER`, `ADMIN`, `TECHNICIAN`, `CUSTOMER`), conforme a
   [ADR-003](../adr/ADR-003-authentication-strategy.md). Sistemas externos assinam a requisição com HMAC, conforme a
   [ADR-007](../adr/ADR-007-external-gateway-hmac-authentication.md).
+- **Posse do cliente:** um `CUSTOMER` só acessa as próprias OS e orçamentos; o recurso de outro cliente responde `404`,
+  conforme a [`customer-ownership-check`](../features/identity/customer-ownership-check/technical-spec.md).
 - **Acompanhamento da OS:** é feito por consulta (polling) ao endpoint de status, sem WebSocket, conforme a
   [ADR-002](../adr/ADR-002-realtime-updates-strategy.md).
 
@@ -149,29 +151,35 @@ flowchart LR
 
 ### 4.2 AWS Academy (EKS + RDS)
 
-Infraestrutura provisionada na região `us-east-1` do Learner Lab. O Terraform cria a rede e o cluster
-(`infra/aws/cluster`, 17 recursos) e depois o banco e os objetos de conexão (`infra/aws/database`, 8 recursos), com o
-state num bucket S3. O Kustomize (`k8s/overlays/aws`) cria a aplicação; o load balancer é criado pela AWS a partir do
-Service `LoadBalancer`. Recursos, comandos e custo: [Ambiente AWS Academy](../setup/aws-academy.md).
+Infraestrutura provisionada na região `us-east-1` do Learner Lab, pelo Terraform rodando nas pipelines de dois
+repositórios próprios (ADR-010): [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) cria
+a rede, o cluster e a entrada pelo API Gateway (36 recursos), e
+[`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db) cria o banco e os objetos de conexão (10
+recursos), com o state num bucket S3. O Kustomize (`k8s/overlays/aws`, pelo `cd-aws.yml` deste repositório) cria a
+aplicação, e o [`workshop-auth-lambda`](https://github.com/workshop-ms-soat17/workshop-auth-lambda), o login por CPF.
+Recursos, comandos e custo: [Ambiente AWS Academy](../setup/aws-academy.md).
 
 ```mermaid
 flowchart TB
-    user(["Postman / k6<br/>(só o IP liberado, /32)"])
+    user(["Cliente, equipe<br/>e gateway externo"])
     ghcr[("GHCR<br/>imagem :sha")]
-    tf["Terraform<br/>infra/aws/cluster + database"]
+    tf["Terraform nas pipelines<br/>workshop-infra-k8s + workshop-infra-db"]
 
     subgraph managed["Serviços gerenciados da AWS (fora da VPC)"]
         eksapi["Control plane do EKS<br/>Kubernetes 1.35"]
         s3[("S3<br/>state do Terraform")]
+        api["API Gateway (HTTP API)<br/>limite por rota + log de acesso"]
     end
 
-    subgraph vpc["VPC 10.0.0.0/16 · us-east-1a e us-east-1b"]
+    subgraph vpc["VPC 10.0.0.0/16 · use1-az1 e use1-az2"]
         igw["Internet Gateway"]
         subgraph pub["Subnets públicas"]
-            lb["Load Balancer<br/>loadBalancerSourceRanges"]
             nat["NAT Gateway<br/>+ Elastic IP"]
         end
         subgraph priv["Subnets privadas"]
+            link["VPC Link"]
+            lb["NLB interno<br/>:80"]
+            lambda["Lambda<br/>login por CPF"]
             subgraph nodes["Node group: 2 × t3.medium (1 por AZ)"]
                 app["workshop-app<br/>HPA 2 a 4 pods"]
                 side["Mailpit + Supplier simulator"]
@@ -181,7 +189,10 @@ flowchart TB
         end
     end
 
-    user -->|"HTTP :80"| igw --> lb -->|"pods prontos"| app
+    user -->|"HTTPS"| api
+    api -->|"/api/** e /health"| link --> lb -->|"NodePort 30080"| app
+    api -->|"POST /auth/customer"| lambda
+    lambda -->|"3306, só leitura<br/>de uma view"| rds
     app -->|"3306, só do SG dos nodes<br/>sslMode=REQUIRED"| rds
     app --> side
     metrics -.->|"uso de CPU"| app
@@ -196,19 +207,23 @@ flowchart TB
 Escolhas que o diagrama mostra:
 
 - **Nodes e RDS nas subnets privadas:** não têm IP público. Os nodes saem para a internet (imagem no GHCR) pela NAT; o
-  RDS só aceita a porta 3306 vinda do security group dos nodes.
-- **Um único NAT** (em us-east-1a) para economizar crédito; se essa AZ cair, os nodes perdem a saída para a internet.
+  RDS só aceita a porta 3306 vinda dos security groups dos nodes e da Lambda.
+- **Um único NAT** (em `use1-az1`) para economizar crédito; se essa AZ cair, os nodes perdem a saída para a internet.
   Aceito num ambiente descartável.
-- **Load balancer restrito a um `/32`:** a conta `admin` de bootstrap existe em todos os ambientes, então a API não fica
-  aberta para a internet inteira.
+- **Entrada única:** só o API Gateway tem endereço público, e ele só encaminha `/auth/customer`, `/api/**` e `/health`
+  ([ADR-009](../adr/ADR-009-api-gateway-e-padrao-de-comunicacao.md)). O NLB é interno, e cada security group do
+  caminho só aceita o anterior.
+- **Senha própria do `admin`:** a aplicação troca a senha publicada na migration antes de ficar pronta.
 - **Nodes fixos, pods elásticos:** o HPA escala os pods entre 2 e 4; os 2 nodes não escalam (fora de escopo).
 - **Sem roles novas de IAM:** o cluster e os nodes usam a `LabRole` fornecida pelo lab.
 
 ### 4.3 Pipelines de entrega
 
 O `cd.yml` roda a cada push na branch de entrega: publica a imagem e a testa num cluster kind criado e descartado
-dentro do próprio runner. O `cd-aws.yml` é disparado manualmente, com o cluster EKS já criado: implanta no EKS a
-imagem publicada pelo `cd.yml`. Detalhes em [CI/CD](../operations/ci-cd.md).
+dentro do próprio runner. Na AWS, a infraestrutura vem antes, pelas pipelines `Terraform` dos repositórios de infra
+(`apply` automático no push na `main` ou manual a partir da `dev`). Depois, o `cd-aws.yml` implanta no EKS:
+no merge na `main`, ele testa e gera a própria imagem; no disparo manual, usa a publicada pelo `cd.yml`. Detalhes em
+[CI/CD](../operations/ci-cd.md).
 
 ```mermaid
 flowchart LR
@@ -220,11 +235,18 @@ flowchart LR
     image -->|"push :sha"| ghcr[("GHCR")]
     ghcr -->|"pull :sha"| deploy
 
-    dev -->|"Run workflow"| awsdb
-    subgraph cdaws["GitHub Actions: cd-aws.yml (manual)"]
-        awsdb["Terraform<br/>infra/aws/database"] --> awsapp["Kustomize<br/>k8s/overlays/aws"]
-        awsapp --> awssmoke["smoke test<br/>pelo load balancer"]
+    dev -->|"merge na main ou Run workflow"| k8s
+    subgraph infra["Repositórios de infra: Terraform (pipeline)"]
+        k8s["workshop-infra-k8s<br/>rede + EKS"] --> db["workshop-infra-db<br/>RDS + workshop-db"]
     end
+    dev -->|"merge na main ou Run workflow"| pre
+    subgraph cdaws["GitHub Actions: cd-aws.yml"]
+        pre["preflight"] -->|"main"| awsbuild["testes + imagem"] --> awsapp
+        pre -->|"manual"| awsapp["Kustomize<br/>k8s/overlays/aws"]
+        awsapp --> awssmoke["smoke test<br/>pelo API Gateway"]
+    end
+    db -.->|"pré-condição"| pre
+    awsbuild -->|"push :sha"| ghcr
     ghcr -->|"pull :sha"| awsapp
     awsapp --> eks["EKS + RDS"]
 ```
@@ -236,7 +258,7 @@ flowchart LR
 | Docker Compose | Desenvolvimento do dia a dia | `docker compose up -d --build` | [Execução local com Docker Compose](../setup/local-docker-compose.md) |
 | kind (local) | Reproduzir o Kubernetes no PC: probes, rolling update, HPA | Terraform (cluster e banco) + Kustomize | [Ambiente Kubernetes local](../setup/local-kubernetes.md) |
 | kind (pipeline) | Provar a cada push que a imagem sobe e responde | `cd.yml`, num cluster criado e descartado no runner | [CI/CD](../operations/ci-cd.md) |
-| AWS Academy | Ambiente em nuvem (EKS + RDS), acessível pela internet a partir de um IP liberado | Terraform (rede, cluster e banco) + Kustomize ou `cd-aws.yml` | [Ambiente AWS Academy](../setup/aws-academy.md) |
+| AWS Academy | Ambiente em nuvem (EKS + RDS), acessível pela internet pelo API Gateway | Terraform nas pipelines de `workshop-infra-k8s` e `workshop-infra-db` + `cd-aws.yml` (ou Kustomize manual) | [Ambiente AWS Academy](../setup/aws-academy.md) |
 
 Decisões que valem para todos os ambientes:
 
@@ -246,6 +268,80 @@ Decisões que valem para todos os ambientes:
   da aplicação. Assim, um `kubectl delete -k` nunca apaga o banco.
 - **Escala horizontal:** o HPA ajusta o número de pods pela CPU, com o metrics-server como fonte das métricas (1 a 3
   pods no kind, 2 a 4 na AWS).
+
+### 4.5 Observabilidade em homologação
+
+O agente Java do OpenTelemetry envia métricas, logs operacionais e traces por OTLP/HTTPS à conta
+New Relic do projeto. O `nri-bundle` no EKS coleta métricas dos workloads, incluindo CPU e memória,
+com coleta reduzida de dados. O Gateway e a Lambda mantêm seus logs JSON no CloudWatch. O monitor
+externo consulta `GET /health` pelo Gateway. O desenho e os limites de operação estão na
+[especificação de observabilidade](../features/platform/observability/technical-spec.md).
+
+```mermaid
+flowchart LR
+    client["Cliente"] --> gateway["AWS HTTP API"]
+    gateway -->|"POST /auth/customer"| lambda["Lambda"]
+    gateway -->|"/api/** e /health"| link["VPC Link + NLB interno"]
+    link --> app["EKS: Spring Boot + agente OTel"]
+    app --> db[("RDS MySQL")]
+    lambda --> db
+    gateway --> cw["CloudWatch Logs"]
+    lambda --> cw
+    lambda --> xr["AWS X-Ray"]
+    app -->|"OTLP/HTTPS"| nr["New Relic: conta do projeto"]
+    k8s["EKS: nri-bundle"] --> nr
+    nr --> dashboard["Dashboards e alertas"]
+    nr -->|"Synthetics: /health"| gateway
+```
+
+No fluxo protegido, o identificador do Gateway chega à aplicação pelo cabeçalho `X-Request-Id`;
+o log operacional registra `gatewayRequestId` junto ao identificador nativo do trace. No fluxo
+de emissão de token, o vínculo entre os registros do Gateway e da Lambda usa o ID de requisição
+do Gateway. As evidências do EKS, da ingestão e dos alertas ainda dependem da homologação.
+[Guia operacional New Relic](../operations/new-relic/README.md).
+
+#### Emissão de token por CPF
+
+```mermaid
+sequenceDiagram
+    actor C as Cliente
+    participant G as AWS HTTP API
+    participant L as Lambda
+    participant D as RDS MySQL
+    participant W as CloudWatch Logs
+    participant X as AWS X-Ray
+    C->>G: POST /auth/customer (CPF)
+    G->>L: evento proxy com requestContext.requestId
+    L->>D: consulta parametrizada na view
+    D-->>L: existência e status
+    L-->>W: resultado, IDs de Gateway e invocação
+    L-->>X: trace da função quando amostrado
+    L-->>G: JWT se ativo
+    G-->>W: log de acesso JSON
+    G-->>C: resposta e apigw-requestid
+```
+
+#### Abertura de ordem de serviço
+
+```mermaid
+sequenceDiagram
+    actor O as Operador
+    participant G as AWS HTTP API
+    participant A as Spring Boot no EKS
+    participant D as RDS MySQL
+    participant W as CloudWatch Logs
+    participant N as New Relic
+    O->>G: POST /api/service-orders (JWT)
+    G->>A: VPC Link e NLB, X-Request-Id
+    A->>A: valida JWT, autorização e regras da OS
+    A->>D: persiste OS na transação
+    D-->>A: commit
+    A-->>N: evento service_order.opened
+    A-->>G: 201 Created
+    A-->>N: métrica, trace e log HTTP com gatewayRequestId
+    G-->>W: log de acesso JSON
+    G-->>O: resposta e apigw-requestid
+```
 
 ## Para aprofundar
 
