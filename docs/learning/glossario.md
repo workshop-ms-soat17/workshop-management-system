@@ -1436,3 +1436,21 @@ Visto na revisão do PR #10, em `ServiceOrderRepositoryImpl.save`.
 **Span** é um trecho medido de um trace (ex.: uma requisição HTTP), com **atributos** como rota, código e `url.query`. O
 agente os preenche sozinho, então um CPF na URL (`/api/customers/identify?document=`) sai para o New Relic sem nenhuma
 linha de código nossa. A proteção é mascarar o parâmetro no agente.
+
+### Negação implícita e simulação de permissão (IAM)
+
+Na AWS, o que nenhuma regra libera é negado (`implicitDeny`). O `aws iam simulate-principal-policy` pergunta se uma role
+poderia fazer algo, sem executar. Se faltar contexto, como a região, ele nega por engano; por isso se testa junto uma
+ação que sabidamente funciona (controle). Analogia: perguntar se o mecânico pode usar o elevador, dizendo em qual unidade.
+Usado no [ensaio de 26/12](../features/platform/api-gateway-application-routing/implementation-plan.md).
+
+### License key x User key (New Relic)
+
+A **License key** (*Ingest*) só **envia** dados: é a chave da porta de entrega. A **User key** consulta e altera a conta.
+A aplicação e o `nri-bundle` usam a License, guardada em secret. O **Account ID** é só o número da conta, sem sigilo.
+
+### Condição, issue e workflow (alertas)
+
+A **condição** é a regra (ex.: falhas de OS acima de 0); a **issue** é o problema aberto quando a regra é violada; o
+**workflow** decide quem é avisado, como o e-mail. Sem workflow, a issue abre e ninguém recebe nada. Analogia: o sensor, o
+alarme tocando e a lista de telefones. Consultas no [guia do New Relic](../operations/new-relic/README.md).

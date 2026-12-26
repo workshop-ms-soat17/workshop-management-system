@@ -305,6 +305,15 @@ Evidência parcial (2026-12-18, sem lab): pasta `Customer sign-in by CPF (AWS on
 com repositório em memória e as rotas da app em um stub que confere a assinatura do token. Contra a AWS, as requests
 ainda não rodaram: ficam para a próxima subida do lab, junto com a leitura de um orçamento real (ressalva do CP9).
 
+Evidência de 2026-12-26 (Learner Lab), que fecha as duas ressalvas do CP9:
+
+- A recusa pela falta só do `infra-db`, com o cluster ativo, foi exercitada no `apply`:
+  [51982358061](https://github.com/workshop-ms-soat17/workshop-auth-lambda/actions/runs/51982358061).
+- Um cliente autenticado por CPF leu o próprio orçamento real (`200`) e recebeu `404` no de outro cliente.
+- Com a app em zero réplicas, a Lambda continuou respondendo (`400` para corpo vazio).
+- O tracing da Lambda ficou em `PassThrough`, porque a `LabRole` não tem `xray:PutTraceSegments`.
+- A pasta `Customer sign-in by CPF (AWS only)` do Postman ainda não rodou contra a AWS; o fluxo foi coberto por script.
+
 ## Revisão de segurança
 
 | Item | Achado | Mitigação | Status |
@@ -312,8 +321,8 @@ ainda não rodaram: ficam para a próxima subida do lab, junto com a leitura de 
 | Validação de entrada | CPF de origem externa | Formato e dígitos verificadores antes de qualquer consulta; só o campo `cpf` é lido do corpo | Resolvido (CP6: testes; CP9: `400` na AWS) |
 | Autenticação | Login só por CPF, que não é segredo | Token de 15 min, só `CUSTOMER`, throttling, `401` idêntico | Aceito (limitação do enunciado, RFC-004) |
 | Forja de token | Segredo da Lambda vazado | `kid` + segredo por emissor: só forja `CUSTOMER`; a app não sobe com segredos iguais; rotação no README da Lambda | Resolvido (CP2: token da Lambda com `ADMIN` = `401`) |
-| Posse do `CUSTOMER` | Cliente com o ID de uma OS ou de um orçamento alheio lê e decide (pré-existente, agravado pelo login por CPF) | Feature `customer-ownership-check`, obrigatória antes da entrega | Resolvido no código (2026-12-18, CP3 da `customer-ownership-check`); falta confirmar na AWS |
-| Permissão no catálogo de serviços | `/api/catalog-services/**` não tem regra própria e aceita qualquer papel: um token `CUSTOMER` cria, altera preço e arquiva serviços (pré-existente, agravado; provado em 2026-12-18: `201`, `200`, `204`) | Restringir a escrita a `MANAGER`/`ADMIN`, com teste na matriz, na feature `customer-ownership-check` (escopo decidido por Santiago em 2026-12-18) | Resolvido no código (2026-12-18, CP1 da `customer-ownership-check`); falta confirmar na AWS |
+| Posse do `CUSTOMER` | Cliente com o ID de uma OS ou de um orçamento alheio lê e decide (pré-existente, agravado pelo login por CPF) | Feature `customer-ownership-check`, obrigatória antes da entrega | Resolvido (2026-12-18, CP3 da `customer-ownership-check`); confirmado na AWS em 2026-12-26 |
+| Permissão no catálogo de serviços | `/api/catalog-services/**` não tem regra própria e aceita qualquer papel: um token `CUSTOMER` cria, altera preço e arquiva serviços (pré-existente, agravado; provado em 2026-12-18: `201`, `200`, `204`) | Restringir a escrita a `MANAGER`/`ADMIN`, com teste na matriz, na feature `customer-ownership-check` (escopo decidido por Santiago em 2026-12-18) | Resolvido (2026-12-18, CP1 da `customer-ownership-check`); confirmado na AWS em 2026-12-26 |
 | Exposição de dados | Lambda lê o cadastro | View com 3 colunas; leitor só com `SELECT` na view | Resolvido (CP9: `customers` e `user_accounts` negados) |
 | Segredos e logs da Lambda | Segredo do emissor, senha do leitor, CPF, token | SSM `SecureString`; variáveis só com nomes de parâmetros; log com 2 dígitos do CPF | Resolvido (CP9: 128 mensagens conferidas) |
 | Logs públicos das pipelines | Número da conta, ARN, e-mail, IP, segredos | `add-mask`, `sed` no artefato do plano, secrets do environment | Resolvido (2026-12-18): logs completos dos 3 `apply` e do CD AWS de 2026-12-17 varridos; ARNs mascarados; nenhum número de conta, e-mail, IP público, chave ou token. Aparecem endpoints de recursos já destruídos e a senha de bootstrap, já pública no repositório |

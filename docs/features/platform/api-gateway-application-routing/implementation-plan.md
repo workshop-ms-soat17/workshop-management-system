@@ -5,7 +5,7 @@
 | Feature | `api-gateway-application-routing` |
 | Status | Approved |
 | Responsável | Santiago Silvestre |
-| Atualizado em | 2026-12-19 |
+| Atualizado em | 2026-12-26 |
 | Aprovado por | Santiago Silvestre |
 | Aprovado em | 2026-12-19 |
 | Especificação técnica | [`./technical-spec.md`](./technical-spec.md) (`Approved`, Santiago Silvestre, 2026-12-19) |
@@ -89,15 +89,15 @@ Commit sugerido: `docs(platform): document the api gateway entry point`
 ### CP7 — Segredo e PRs para a `dev`
 
 - [x] Santiago cria `APP_SECURITY_BOOTSTRAP_ADMIN_PASSWORD` no environment `hml` da app (16 a 72 letras e números).
-- [ ] PRs dos três repositórios para a `dev`, com checks verdes.
+- [x] PRs dos três repositórios para a `dev`, com checks verdes.
 - [ ] Remover o secret `AWS_ALLOWED_CIDR` depois do merge.
 
-### CP8 🔌 — Ensaio no lab (22/12)
+### CP8 🔌 — Ensaio no lab (previsto para 22/12, feito em 26/12)
 
-- [ ] Promoção `dev` → `main`, esperando cada etapa: `infra-k8s` → `infra-db` → app → `auth-lambda`.
-- [ ] Os dez itens do ensaio da technical-spec, com evidência.
-- [ ] Na mesma subida: CP6 da `customer-ownership-check` e teste de permissão do `nri-bundle`.
-- [ ] Destroy completo e conferido.
+- [x] Promoção `dev` → `main`, esperando cada etapa: `infra-k8s` → `infra-db` → app → `auth-lambda`.
+- [x] Os dez itens do ensaio da technical-spec, com evidência.
+- [x] Na mesma subida: CP6 da `customer-ownership-check` e teste de permissão do `nri-bundle`.
+- [x] Destroy completo e conferido.
 
 ### CP9 — Encerramento
 
@@ -121,7 +121,7 @@ no CP8.
 | SQL, persistência e migrations | Sem migration nem seed. A troca altera um único registro pelo repositório JPA e não repete quando a senha já é a atual |
 | Respostas de erro | `404`, `429` e `5xx` do Gateway têm corpo próprio, sem detalhe interno. Os erros da aplicação não mudaram |
 | Dependências novas | Nenhuma na aplicação |
-| Casos de abuso dos endpoints | Tentativa de senha: limite próprio no login da equipe e senha de ao menos 16 caracteres. Caminho com `..`: recusado com `400` pelo Spring Security |
+| Casos de abuso dos endpoints | Tentativa de senha: limite próprio no login da equipe e senha de ao menos 16 caracteres. Caminho com `..`: recusado. O `400` do Spring Security vale nos testes MockMvc; pelo Gateway, em 2026-12-26, a resposta foi `404` |
 
 **Achados do CP6:** a request `Create user account` da collection criava um `MANAGER` com `changeme123`. Com a API
 pública, quem a executasse na AWS abriria uma conta com senha conhecida. Corrigido: a senha é aleatória a cada execução.
@@ -175,6 +175,44 @@ correção. O aceite do responsável está pendente e é decidido no CP9.
   senha publicada for aceita; falha se `/actuator/health` responder `200`.
 - Validação do segredo: recusa vazio, `changeme123` e valor com espaço; aceita 21 letras e números.
 - Não provado aqui: execução no GitHub (CD da `dev` no CP7) e deploy automático na `main` (CP8).
+
+### CP8 (2026-12-26, Learner Lab)
+
+Runs, na ordem (horário de Brasília):
+
+| Etapa | Run | Resultado |
+|---|---|---|
+| `infra-k8s`, merge na `main` | [51979251521](https://github.com/workshop-ms-soat17/workshop-infra-k8s/actions/runs/51979251521) | 14:00 a 14:17; `36 added, 0 changed, 0 destroyed` |
+| Guarda da Lambda sem banco | [51982358061](https://github.com/workshop-ms-soat17/workshop-auth-lambda/actions/runs/51982358061) | Falhou como esperado: `workshop-infra-db (with the reader credential) is not applied` |
+| Guarda da app sem banco | [51982390330](https://github.com/workshop-ms-soat17/workshop-management-system/actions/runs/51982390330) | Falhou como esperado: `ConfigMap workshop-db not found` |
+| `infra-db`, merge na `main` | [51982649836](https://github.com/workshop-ms-soat17/workshop-infra-db/actions/runs/51982649836) | Verde em 7 min |
+| App, merge na `main` | [51985408661](https://github.com/workshop-ms-soat17/workshop-management-system/actions/runs/51985408661) | Deploy automático (evento `push`): verde em 4 min 21 s, com build e smoke test |
+| `auth-lambda`, merge na `main` | [51986088342](https://github.com/workshop-ms-soat17/workshop-auth-lambda/actions/runs/51986088342) | Verde; smoke test com `401` |
+| Segundo deploy da app | [51991678313](https://github.com/workshop-ms-soat17/workshop-management-system/actions/runs/51991678313) | Verde, com `Build image` pulado. Disparado pela `dev`, com a mesma árvore de arquivos da `main` |
+| Destroy da Lambda | [51999193442](https://github.com/workshop-ms-soat17/workshop-auth-lambda/actions/runs/51999193442) | 19 min |
+| Destroy do banco | [52002046987](https://github.com/workshop-ms-soat17/workshop-infra-db/actions/runs/52002046987) | 2 min |
+| Destroy do cluster | [52002413448](https://github.com/workshop-ms-soat17/workshop-infra-k8s/actions/runs/52002413448) | 12 min; a guarda ignorou o NLB da própria stack |
+
+Itens do ensaio da technical-spec. O script local de verificação terminou com 38 de 38 verificações certas.
+
+| Item | Evidência |
+|---|---|
+| 1. Subida na ordem | Tabela acima |
+| 2. Posse no mesmo endereço | Dono `200`; OS e orçamento de outro cliente `404`, nos dois sentidos |
+| 3. HMAC | Assinatura válida `200`; inválida `401`. Repetido no Postman com o segredo salvo |
+| 4. Caminhos não publicados | `/`, `/v3/api-docs`, `/swagger-ui.html` e `/actuator/health`: `404`. `/api/../v3/api-docs` com `--path-as-is`: `404` |
+| 5. Load balancer público | 0 NLB/ALB e 0 Classic |
+| 6. Limite do login da equipe | 60 tentativas juntas: 39 com `429` e 21 com `401`. `/api/service-orders` respondeu `200` logo depois |
+| 7. Identificador | Linha achada no log pelo `apigw-requestid`. O pod de eco recebeu em `X-Request-Id` o mesmo valor da resposta; o valor forjado foi descartado |
+| 8. Documento fora do log | A busca por documento está no log, sem o CPF |
+| 9. App em zero réplicas | `/health` e `/api/**`: `503` em cerca de 9 s. Login por CPF: `400` para corpo vazio, ou seja, a Lambda respondeu |
+| 10. Segundo deploy e destroy | Tabela acima. As 14 consultas finais de recursos na AWS voltaram vazias |
+
+- **Desvio:** a `LabRole` não tem `xray:PutTraceSegments` (`implicitDeny` no `simulate-principal-policy`, com
+  `logs:PutLogEvents` permitido como controle). O tracing da Lambda passou de `Active` para `PassThrough` antes do deploy,
+  no [PR #5 da `auth-lambda`](https://github.com/workshop-ms-soat17/workshop-auth-lambda/pull/5).
+- **Não executado:** o teste de carga do HPA no EKS, opcional, cortado por tempo.
+- **Em aberto no CP7:** remoção do secret `AWS_ALLOWED_CIDR`, ainda não conferida.
 
 ## Rollback ou recuperação
 

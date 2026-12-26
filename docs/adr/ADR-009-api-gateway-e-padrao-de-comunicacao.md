@@ -136,11 +136,11 @@ seus componentes já foram validados no lab, exceto a criação do NLB, que fica
 ## Approval Checklist
 
 - [x] HTTP API + VPC Link + NLB interno aprovado por Santiago Silvestre em 2026-12-11.
-- [ ] Criação do NLB interno validada no lab (passo 5).
+- [x] Criação do NLB interno por Terraform validada no lab em 2026-12-26 (CP8 da `api-gateway-application-routing`).
 
 ---
 
-**Last Updated:** 2026-12-19  
+**Last Updated:** 2026-12-26  
 **Decision Maker:** Santiago Silvestre  
 **Status:** Accepted — aprovada por Santiago Silvestre em 2026-12-11; o NLB interno será criado por
-Terraform (nota de 2026-12-19), com validação no lab ainda pendente; a decisão não muda
+Terraform (nota de 2026-12-19), e foi validado no lab em 2026-12-26; a decisão não muda

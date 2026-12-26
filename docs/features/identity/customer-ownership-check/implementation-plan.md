@@ -5,7 +5,7 @@
 | Feature | `customer-ownership-check` |
 | Status | Approved |
 | Responsável | Santiago Silvestre |
-| Atualizado em | 2026-12-18 |
+| Atualizado em | 2026-12-26 |
 | Aprovado por | Santiago Silvestre |
 | Aprovado em | 2026-12-18 |
 | Especificação técnica | [`./technical-spec.md`](./technical-spec.md) (`Approved`, Santiago Silvestre, 2026-12-18) |
@@ -96,10 +96,10 @@ Commit sugerido: `docs(identity): record customer ownership check evidence`
 
 ### CP6 — Ensaio na AWS 🔌
 
-Feito na subida prevista para 22/12, com o código já na `dev`.
+Feito em 2026-12-26, com o código na `main`.
 
-- [ ] Login por CPF de dois clientes gerados. Cada um acessa o próprio recurso e recebe `404` no do outro.
-- [ ] `403` ao alterar o catálogo com o token do login por CPF.
+- [x] Login por CPF de dois clientes gerados. Cada um acessa o próprio recurso e recebe `404` no do outro.
+- [x] `403` ao alterar o catálogo com o token do login por CPF.
 - [ ] Critérios de aceite das duas features conferidos. Com os gates cumpridos, marcar `customer-ownership-check` e
       `customer-cpf-authentication` como `Implemented`.
 
@@ -121,7 +121,7 @@ Feita em 2026-12-18.
 | Dependências novas | Nenhuma | — | N/A |
 | Abuso dos endpoints | Troca de ID, decisão alheia e conta sem vínculo | Testes HTTP e pasta `Customer ownership` | Resolvido (CP3, CP4) |
 
-Nenhum achado crítico ou alto em aberto no código. Falta confirmar na AWS (CP6).
+Nenhum achado crítico ou alto em aberto. Confirmado na AWS em 2026-12-26 (CP6).
 
 ## Evidências de verificação
 
@@ -165,6 +165,17 @@ Preenchidas ao fim de cada checkpoint, com comandos e saídas resumidas.
 - Varredura das 63 operações do OpenAPI contra a aplicação local, com token `CUSTOMER` e sem token: resultado na tabela
   acima.
 - Links relativos dos documentos alterados conferidos, sem quebra.
+
+### CP6 (2026-12-26, Learner Lab)
+
+Pelo API Gateway, com dois clientes de CPF gerado e tokens emitidos pela Lambda:
+
+- Login por CPF dos dois clientes: `200`.
+- A lê a própria OS e o próprio orçamento, e B lê o próprio orçamento: `200`.
+- A na OS e no orçamento de B, B na OS de A, e A decidindo o orçamento de B: `404`.
+- `CUSTOMER` listando clientes ou alterando o preço do catálogo: `403`. O preço continuou o mesmo.
+
+Falta a conferência dos critérios de aceite das duas features pelo Santiago, que decide o status `Implemented`.
 
 ## Rollback ou recuperação
 

@@ -10,6 +10,11 @@
 | Aprovado em | 2026-12-15 (Matheus), 2026-12-24 (Santiago, incluindo as atualizações de 23 e 24/12) |
 | Especificação funcional | [functional-spec.md](functional-spec.md), aprovada por Matheus Apostulo em 2026-12-15 e por Santiago Silvestre em 2026-12-24 |
 
+> **Adendo de 2026-12-26, aguardando aceite do Santiago.** A `LabRole` do AWS Academy não permite
+> `xray:PutTraceSegments` e não pode ser editada. O tracing da Lambda fica em `PassThrough`, sem trace próprio no X-Ray.
+> A correlação do login por CPF usa o `apigw-requestid`, nos logs do Gateway e da Lambda. Onde esta especificação pede
+> tracing da função, vale este adendo enquanto o ambiente for o AWS Academy.
+
 ## Contexto e desenho
 
 A opção 1B da [RFC-005](../../../rfc/RFC-005-observabilidade-com-new-relic.md) usa o agente Java do
