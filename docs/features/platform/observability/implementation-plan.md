@@ -5,7 +5,7 @@
 | Feature | `platform/observability` |
 | Status | In Progress |
 | Responsável | A definir |
-| Atualizado em | 2026-12-24 |
+| Atualizado em | 2026-12-26 |
 | Especificação técnica | [technical-spec.md](technical-spec.md), aprovada por Matheus Apostulo em 2026-12-15 e por Santiago Silvestre em 2026-12-24 |
 
 ## Checkpoints
@@ -28,7 +28,7 @@
   - [x] Validar os testes após o merge e a captura segura de `X-Request-Id` (`make test`).
   - [x] Preparar a ativação opcional do agente no CD AWS e os valores do Helm com referência ao Secret.
   - [x] Renderizar o Helm na versão 9.0.3.
-  - [ ] Verificar as permissões reais do EKS, instalar o `nri-bundle` e confirmar a coleta.
+  - [x] Verificar as permissões reais do EKS, instalar o `nri-bundle` e confirmar a coleta (26/12).
   - [ ] Validar saúde pública no API Gateway, logs de acesso e correlação da Lambda.
     Validar os sinais fim a fim em homologação.
 - [ ] CP5 — Dashboard, monitor e alertas.
@@ -186,6 +186,35 @@ na conta do New Relic continua pendente.
   O NerdGraph retornou CPU, memória e readiness com `workshop-local`, e o seletor Homologação
   manteve o filtro `workshop-hml`. A página existente foi atualizada com os IDs dos cards
   preservados. O ensaio do EKS e o uptime externo aguardam a sessão AWS Academy.
+
+### Ensaio em homologação em 26/12
+
+Conta New Relic Free nova, do Santiago, na região US. O JSON versionado continua com o ID da conta compartilhada; na
+importação, as 20 ocorrências de `accountId` foram trocadas.
+
+| Verificação | Resultado |
+|---|---|
+| Agente no EKS (deploy [51991678313](https://github.com/workshop-ms-soat17/workshop-management-system/actions/runs/51991678313)) | 2 pods sem reinício; subida em 43,2 s; 442 e 451 Mi, com limite de 1 Gi; 0 erros de envio no pod consultado |
+| Ingestão da aplicação | Logs de `workshop-hml` consultados por NRQL na conta |
+| `nri-bundle` 9.0.3 | Nenhum `Forbidden`; `get nodes/metrics` permitido; kubelet 2 de 2; demais pods `Running` |
+| Dashboard em Homologação | Preenchido depois de uma execução da collection, conforme conferência visual do Santiago |
+| CPF no trace | `url.query` mostrou só `document=REDACTED` |
+| Falha de processamento de OS | Mailpit em zero réplicas: aprovações às 16:37 e 16:48 registraram `service_order.processing_failed`, integração `email`. A issue abriu com 2 eventos, e o e-mail chegou |
+| Monitor `workshop-hml-health` | Criado com intervalo de 1 min e desativado antes do destroy |
+
+A chave do `nri-bundle` foi gravada vazia na primeira tentativa, e os coletores falharam com `no license key`. Regravada,
+todos ficaram prontos. A mitigação da instrumentação JDBC e a máscara do documento valem também no CD AWS.
+
+**Ainda sem prova em homologação:**
+
+- comparação dos valores do painel com uma amostra conhecida, e concorrência das amostras sob carga;
+- busca de um log no New Relic pelo `apigw-requestid`, e correlação do Gateway com o log da Lambda;
+- alertas de uptime, HTTP 5xx e latência, que não foram criados, e a recuperação após indisponibilidade;
+- falha do fornecedor externo (`purchase_order.integration_failed`) no painel;
+- consumo de dados da conta e acesso dos demais integrantes.
+
+A `LabRole` não tem permissão no X-Ray. O tracing da Lambda está em `PassThrough`, conforme o adendo da
+[technical-spec](technical-spec.md).
 
 ## Revisão de segurança
 
