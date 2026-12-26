@@ -287,7 +287,6 @@ flowchart LR
     lambda --> db
     gateway --> cw["CloudWatch Logs"]
     lambda --> cw
-    lambda --> xr["AWS X-Ray"]
     app -->|"OTLP/HTTPS"| nr["New Relic: conta do projeto"]
     k8s["EKS: nri-bundle"] --> nr
     nr --> dashboard["Dashboards e alertas"]
@@ -297,7 +296,8 @@ flowchart LR
 No fluxo protegido, o identificador do Gateway chega à aplicação pelo cabeçalho `X-Request-Id`;
 o log operacional registra `gatewayRequestId` junto ao identificador nativo do trace. No fluxo
 de emissão de token, o vínculo entre os registros do Gateway e da Lambda usa o ID de requisição
-do Gateway. As evidências do EKS, da ingestão e dos alertas ainda dependem da homologação.
+do Gateway. A Lambda não envia trace ao X-Ray, porque a `LabRole` do AWS Academy não tem essa permissão. O ensaio
+de 26/12/2026 comprovou a ingestão, a coleta do EKS e o alerta de falha de OS.
 [Guia operacional New Relic](../operations/new-relic/README.md).
 
 #### Emissão de token por CPF
@@ -309,13 +309,11 @@ sequenceDiagram
     participant L as Lambda
     participant D as RDS MySQL
     participant W as CloudWatch Logs
-    participant X as AWS X-Ray
     C->>G: POST /auth/customer (CPF)
     G->>L: evento proxy com requestContext.requestId
     L->>D: consulta parametrizada na view
     D-->>L: existência e status
     L-->>W: resultado, IDs de Gateway e invocação
-    L-->>X: trace da função quando amostrado
     L-->>G: JWT se ativo
     G-->>W: log de acesso JSON
     G-->>C: resposta e apigw-requestid
