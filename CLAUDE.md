@@ -12,9 +12,9 @@ any bounded context or epic, not tied to one contributor.
 `ADR-004-notifications-boundary.md`, `ADR-005-inter-module-integration-contract.md`,
 `ADR-006-average-service-execution-time.md`, `ADR-007-external-gateway-hmac-authentication.md`,
 `ADR-008-estrategia-de-ambientes-kind-local-e-aws.md`, `ADR-009-api-gateway-e-padrao-de-comunicacao.md`,
-`ADR-010-repositorios-e-ci-cd-da-fase-3.md`. Any new ADR must use the next free sequential number (currently 011) —
-do not reuse 001–010. Check `docs/adr/` before creating one. RFCs in `docs/rfc/` follow the same rule (next free:
-RFC-006).
+`ADR-010-repositorios-e-ci-cd-da-fase-3.md`, `ADR-011-escala-automatica-com-hpa-por-cpu.md`. Any new ADR must use the
+next free sequential number (currently 012) — do not reuse 001–011. Check `docs/adr/` before
+creating one. RFCs in `docs/rfc/` follow the same rule (next free: RFC-007).
 
 ## Per-epic local rules
 

@@ -7,47 +7,73 @@ AWS (EKS + RDS).
 
 Projeto do Tech Challenge FIAP (pós-graduação em Software Architecture, turma 17SOAT).
 
-## Objetivos da fase 2
+## Repositórios do projeto
 
-A oficina expandiu para novas unidades e precisa de alta disponibilidade e capacidade para absorver picos de ordens de
-serviço. A fase 2 leva a mesma aplicação a uma plataforma orquestrada:
+O sistema é dividido em 4 repositórios, cada um com a própria pipeline
+([ADR-010](docs/adr/ADR-010-repositorios-e-ci-cd-da-fase-3.md)):
 
-- **APIs do fluxo principal:** abertura completa da OS, consulta de status, aprovação do orçamento por webhook
-  assinado, listagem ordenada e notificações por e-mail;
-- **Containers e saúde:** imagem única, configuração por variáveis de ambiente, probes de liveness e readiness;
-- **Kubernetes:** Deployment, Service, ConfigMap, Secret e HPA, com escala automática sob carga;
-- **Infraestrutura como código:** cluster, componente de métricas e banco MySQL criados e destruídos por Terraform,
-  no kind (local) e na AWS (VPC, EKS e RDS);
-- **CI/CD:** PRs para `dev` e `main` passam pelo quality gate; pushes na `dev`, incluindo merges de PRs, executam
-  build, testes, publicação da imagem no GHCR e deploy num cluster kind efêmero com smoke test; o merge na `main`
-  implanta a aplicação no EKS, com smoke test pelo API Gateway.
+| Repositório | Responsabilidade |
+| --- | --- |
+| **`workshop-management-system`** (este) | Aplicação, migrations do banco, manifestos Kubernetes e documentação de arquitetura |
+| [`workshop-infra-k8s`](https://github.com/workshop-ms-soat17/workshop-infra-k8s) | Rede, cluster EKS e API Gateway |
+| [`workshop-infra-db`](https://github.com/workshop-ms-soat17/workshop-infra-db) | Banco gerenciado RDS MySQL |
+| [`workshop-auth-lambda`](https://github.com/workshop-ms-soat17/workshop-auth-lambda) | Login do cliente por CPF (função serverless) |
 
-## Visão geral
+## O que a fase 3 acrescenta
+
+- **API Gateway:** entrada única, com limite de chamadas por rota. A aplicação não tem mais endereço público;
+- **Login por CPF:** uma Lambda confere o cliente e emite um token de 15 minutos. O cliente só acessa as próprias OS;
+- **Entrega automática:** o merge na `main` testa, gera a imagem e implanta no EKS, com smoke test pelo Gateway;
+- **Observabilidade:** métricas, logs JSON e traces com OpenTelemetry e New Relic, com dashboards e alertas.
+
+## Arquitetura
 
 ```mermaid
-flowchart LR
-    code["Código<br/>(GitHub)"] -->|"push na dev"| cd["Pipeline<br/>GitHub Actions"]
-    cd -->|"build + testes<br/>docker build"| ghcr[("Imagem<br/>GHCR :sha")]
-    tf["Terraform"]
-    client(["Postman / k6"])
-    subgraph aws["AWS Academy"]
-        eks["EKS"] --> rds[("RDS MySQL 8.4")]
+flowchart TB
+    client(["Cliente, equipe e<br/>sistema externo"])
+    gateway["API Gateway<br/>(workshop-infra-k8s)"]
+    lambda["Lambda de CPF<br/>(workshop-auth-lambda)"]
+
+    subgraph eks["EKS: namespace workshop"]
+        subgraph app["workshop-app, 2 a 4 pods (HPA)"]
+            identity["identity<br/>contas e tokens"]
+            lifecycle["servicelifecycle<br/>OS, orçamento e execução"]
+            registration["registration<br/>clientes, veículos e catálogo"]
+            stock["stockprocurement<br/>estoque e compras"]
+        end
+        sims["Mailpit e simulador<br/>do fornecedor"]
     end
-    subgraph local["Local e pipeline"]
-        kind["Cluster kind"] --> db[("MySQL 8.4<br/>StatefulSet")]
-    end
-    ghcr -->|"pull :sha"| eks
-    ghcr -->|"pull :sha"| kind
-    tf -.->|"cria rede, cluster e banco"| aws
-    tf -.->|"cria cluster e banco"| local
-    client -->|"HTTPS via API Gateway"| eks
-    client -->|"HTTP"| kind
+    rds[("RDS MySQL 8.4<br/>(workshop-infra-db)")]
+    nr["New Relic"]
+
+    client -->|"HTTPS"| gateway
+    gateway -->|"/api/**"| app
+    gateway -->|"/auth/customer"| lambda
+    lambda -->|"só leitura"| rds
+    lifecycle --> registration
+    lifecycle --> stock
+    app --> rds
+    app -->|"e-mail e compras"| sims
+    app -.->|"métricas, logs e traces"| nr
 ```
 
-A mesma imagem, com tag pelo SHA do commit, roda no kind (local e na pipeline) e no EKS; muda só a configuração. No
-PC, a imagem é construída localmente e carregada no kind. Módulos, containers e a infraestrutura provisionada na AWS
-(VPC, subnets, NAT, API Gateway, NLB interno, EKS e RDS) em detalhe: [visão geral da
-arquitetura](docs/architecture/overview.md).
+A aplicação é um monólito modular: um só deploy, com fronteiras entre módulos verificadas nos testes. Mais detalhes:
+
+- [Arquitetura na nuvem e fluxos](docs/architecture/cloud-architecture.md): componentes e sequências de autenticação e
+  de abertura de OS;
+- [Visão geral](docs/architecture/overview.md): módulos, camadas, ambientes e pipelines;
+- [Modelo de dados](docs/architecture/data-model.md): diagramas ER e relacionamentos.
+
+## APIs
+
+| O que | Onde |
+| --- | --- |
+| Swagger UI | `http://localhost:8080/swagger-ui.html`, com a aplicação rodando localmente |
+| Postman | [Collection](docs/api/postman/workshop-management-system.postman_collection.json) e [roteiro de teste](docs/api/manual-testing.md) |
+| Autenticação e recursos | [Guia da API](docs/api/README.md) |
+
+Na AWS, o endereço muda a cada criação do ambiente, porque o laboratório é destruído ao fim de cada sessão. O valor
+atual é o output `http_api_endpoint` do `workshop-infra-k8s`. O Gateway não publica o Swagger.
 
 ## Início rápido
 
@@ -74,7 +100,8 @@ Depois que a readiness responder `{"status":"UP"}`, abra o Swagger em `http://lo
 faça login em `POST /api/auth/login` com a conta de bootstrap `admin` / `changeme123` e use o token no botão
 **Authorize**. Os e-mails enviados aparecem no Mailpit, em `http://localhost:8025`.
 
-> A conta `admin` é criada por migration em todos os ambientes. Troque a senha fora de um ambiente de demonstração.
+> A conta `admin` é criada por migration em todos os ambientes. Na AWS, a aplicação troca essa senha antes de aceitar
+> requisições.
 
 Detalhes: [execução local com Docker Compose](docs/setup/local-docker-compose.md). Para ativar a
 telemetria, consulte [observabilidade no New Relic](docs/setup/local-docker-compose.md#observabilidade-no-new-relic)
@@ -85,6 +112,22 @@ e o [dashboard versionado](docs/operations/new-relic/README.md).
 Siga o [guia completo de Kubernetes local](docs/setup/local-kubernetes.md), desde a preparação das dependências.
 Todas as etapas estão lá, em ordem: conferir ferramentas e recursos, criar a infraestrutura, implantar a aplicação,
 testar a API e encerrar o ambiente. O guia também inclui comandos para Ubuntu/WSL e solução de problemas.
+
+## Deploy na AWS
+
+A ordem importa, porque cada etapa usa o que a anterior criou:
+
+```text
+workshop-infra-k8s  →  workshop-infra-db  →  esta aplicação (cd-aws.yml)  →  workshop-auth-lambda
+```
+
+1. Aplique os dois repositórios de infraestrutura pela aba **Actions** de cada um.
+2. Faça o merge na `main` deste repositório: o [`cd-aws.yml`](.github/workflows/cd-aws.yml) testa, gera a imagem e
+   implanta. Para validar a `dev` antes, use **Actions → CD AWS → Run workflow**.
+3. Aplique o `workshop-auth-lambda`.
+
+O `destroy` segue a ordem inversa, e o banco remove também a aplicação. Credenciais, secrets, custos e solução de
+problemas: [Ambiente AWS Academy](docs/setup/aws-academy.md).
 
 ## Testes e qualidade
 
@@ -124,6 +167,7 @@ consulte o [teste de carga e HPA](docs/operations/load-testing-hpa.md).
 | Camada | Tecnologia |
 | --- | --- |
 | Aplicação | Java 21, Spring Boot 4.1, Spring Modulith 2.1, Spring Data JPA, Spring Security (JWT e HMAC) |
+| Observabilidade | OpenTelemetry (agente Java), New Relic, logs JSON |
 | Banco | MySQL 8.4, migrations com Flyway |
 | Qualidade | JUnit, MockMvc, JaCoCo (mínimo de 80%), Postman/Newman, OWASP Dependency-Check e ZAP |
 | Containers | Docker (build multi-stage, usuário não-root), Docker Compose |
@@ -138,19 +182,19 @@ consulte o [teste de carga e HPA](docs/operations/load-testing-hpa.md).
 | --- | --- |
 | `src/` | Código e testes da aplicação |
 | `k8s/` | Manifestos Kubernetes: `base/` e `overlays/` por ambiente (Kustomize) |
-| `infra/` | Terraform, uma pasta por stack (`local/cluster`, `local/database`, `aws/cluster`, `aws/database`) |
+| `infra/` | Terraform do ambiente local (`local/cluster` e `local/database`). O da AWS fica nos repositórios de infraestrutura |
 | `load-test/` | Script k6 do teste de carga |
 | `docker/` | Arquivos de apoio dos containers (mapeamentos do simulador do fornecedor) |
 | `docs/` | Documentação, ADRs, especificações de features e collection Postman |
 | `.github/workflows/` | CI (`ci.yml`), entrega no kind (`cd.yml`), entrega na AWS (`cd-aws.yml`) e scan de segurança |
 
-## Status da fase 2
+## Status da fase 3
 
-- [x] APIs do fluxo principal e testes dos fluxos críticos
-- [x] Dockerfile, Docker Compose e health checks
-- [x] Terraform local: cluster kind, metrics-server e MySQL
-- [x] Manifestos Kubernetes com HPA e teste de carga
-- [x] Pipeline de entrega com cluster efêmero e smoke test
-- [x] Ambiente AWS Academy (EKS + RDS), com pipeline de deploy manual
-- [x] [Vídeo de demonstração](https://www.youtube.com/watch?v=-1JPvTIRDf8): deploy, CI/CD, APIs e escala na AWS
-- [ ] PDF de entrega
+- [x] API Gateway como entrada única e login do cliente por CPF
+- [x] Quatro repositórios com CI/CD, `main` protegida e deploy automático
+- [x] Terraform da AWS executado nas pipelines
+- [x] Métricas, logs, traces, dashboard e alerta de falha em OS no New Relic
+- [ ] Alertas de disponibilidade, erros HTTP 5xx e latência
+- [ ] Revisão da [RFC-006](docs/rfc/RFC-006-banco-de-dados-e-modelo-relacional.md) e da
+      [ADR-011](docs/adr/ADR-011-escala-automatica-com-hpa-por-cpu.md) pelo grupo
+- [ ] Vídeo de demonstração e PDF de entrega

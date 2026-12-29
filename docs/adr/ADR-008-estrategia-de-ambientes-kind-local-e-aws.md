@@ -153,6 +153,7 @@ onde custam zero.
   Secret do Kubernetes, sem mudança na decisão.
 - **ADR-009:** API Gateway e padrão de comunicação da fase 3. Na AWS, a exposição por Classic LB público é
   substituída por API Gateway HTTP API + VPC Link + NLB interno; o restante desta decisão continua valendo.
+- **ADR-011:** Escala automática com HPA por CPU (`Proposed`). Define os parâmetros de escala dos dois ambientes.
 
 ## References
 

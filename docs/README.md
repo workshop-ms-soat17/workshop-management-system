@@ -10,6 +10,8 @@ ela.
 | --- | --- |
 | [Enunciado da Fase 3 (PDF)](tech-challenge/fase-3.pdf) | Quais são os requisitos e entregáveis do Tech Challenge? |
 | [Visão geral da arquitetura](architecture/overview.md) | Como o sistema é dividido e onde ele roda (C4 + implantação no kind e na AWS) |
+| [Arquitetura na nuvem e fluxos](architecture/cloud-architecture.md) | Quais componentes rodam na AWS e como funcionam a autenticação e a abertura de OS |
+| [Modelo de dados](architecture/data-model.md) | Quais tabelas existem e por que se relacionam assim (diagramas ER) |
 | [Decisões arquiteturais (ADRs)](adr/) | Por que cada escolha estrutural foi feita |
 | [Architecture.md](Architecture.md) | Requisitos oficiais, domínio (DDD), aggregates e linguagem ubíqua |
 | [Relatório de vulnerabilidades](security/vulnerability-report.md) | Achados dos scans de segurança e o tratamento de cada um |

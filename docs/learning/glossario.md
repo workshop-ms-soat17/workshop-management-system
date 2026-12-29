@@ -1454,3 +1454,49 @@ A aplicação e o `nri-bundle` usam a License, guardada em secret. O **Account I
 A **condição** é a regra (ex.: falhas de OS acima de 0); a **issue** é o problema aberto quando a regra é violada; o
 **workflow** decide quem é avisado, como o e-mail. Sem workflow, a issue abre e ninguém recebe nada. Analogia: o sensor, o
 alarme tocando e a lista de telefones. Consultas no [guia do New Relic](../operations/new-relic/README.md).
+
+### Diagrama ER e cardinalidade
+
+O diagrama **ER** (entidade-relacionamento) mostra as tabelas e como elas se ligam. A **cardinalidade** diz quantos de cada
+lado: um cliente tem vários veículos (1:N); um pedido de compra atende várias demandas e vice-versa (N:N, que exige uma
+tabela no meio). Usado no [modelo de dados](../architecture/data-model.md).
+
+### Chave estrangeira x referência lógica
+
+Na **chave estrangeira** (FK), o banco recusa um ID que não existe na outra tabela. Na **referência lógica**, a coluna
+guarda o ID e quem confere é a aplicação. Analogia: a recepção que só aceita uma placa cadastrada x a que anota qualquer
+placa. Usamos FK dentro do módulo e referência lógica entre módulos ([RFC-006](../rfc/RFC-006-banco-de-dados-e-modelo-relacional.md)).
+
+### Índice composto e leitura completa da tabela
+
+O **índice** funciona como o de um livro: leva direto às linhas. Sem ele, o banco lê a tabela inteira (*full scan*). O
+**composto** usa mais de uma coluna, e a ordem importa: um índice por status e data serve para buscar por status, mas não
+só por data. O `EXPLAIN` mostra qual caminho o MySQL escolheu.
+
+### Snapshot de valor (cópia histórica)
+
+É guardar uma cópia do dado como ele era no momento, em vez de só apontar para o original. O orçamento copia nome e preço
+do serviço, então um reajuste no catálogo não muda o que o cliente aprovou. Usado em `estimate_lines`.
+
+### Escala horizontal, vertical e de nodes
+
+**Horizontal** é ter mais pods (HPA); **vertical** é dar mais CPU e memória a cada pod (VPA); **de nodes** é ter mais
+máquinas (Cluster Autoscaler). Analogia: contratar mais mecânicos, dar ferramentas melhores a um só ou ampliar o galpão.
+Só a primeira é automática no projeto ([ADR-011](../adr/ADR-011-escala-automatica-com-hpa-por-cpu.md)).
+
+### Aplicação sem estado (*stateless*) e tarefa agendada
+
+Se o pod não guarda nada entre requisições, qualquer pod atende qualquer cliente, e a escala funciona. Já uma tarefa com
+`@Scheduled` roda em **todos** os pods. Analogia: três gerentes cobrando o mesmo cliente às 9 h, porque ninguém combinou
+quem ligaria. Ver o risco na [ADR-011](../adr/ADR-011-escala-automatica-com-hpa-por-cpu.md).
+
+### p95 (percentil 95)
+
+É o tempo que 95% das requisições não ultrapassam. Mostra a experiência dos casos lentos, que a média esconde. Usado no
+[teste de carga](../operations/load-testing-hpa.md).
+
+### Diagrama de componentes x diagrama de sequência
+
+O de **componentes** é a planta da oficina: mostra as peças do sistema e quem fala com quem. O de **sequência** é o filme
+de um atendimento: mostra a ordem das mensagens, com `alt` (caminhos alternativos), `opt` (só às vezes) e `par` (ao mesmo
+tempo). Os dois estão em [Arquitetura na nuvem](../architecture/cloud-architecture.md).

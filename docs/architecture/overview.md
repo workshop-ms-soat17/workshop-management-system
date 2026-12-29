@@ -277,80 +277,22 @@ com coleta reduzida de dados. O Gateway e a Lambda mantêm seus logs JSON no Clo
 externo consulta `GET /health` pelo Gateway. O desenho e os limites de operação estão na
 [especificação de observabilidade](../features/platform/observability/technical-spec.md).
 
-```mermaid
-flowchart LR
-    client["Cliente"] --> gateway["AWS HTTP API"]
-    gateway -->|"POST /auth/customer"| lambda["Lambda"]
-    gateway -->|"/api/** e /health"| link["VPC Link + NLB interno"]
-    link --> app["EKS: Spring Boot + agente OTel"]
-    app --> db[("RDS MySQL")]
-    lambda --> db
-    gateway --> cw["CloudWatch Logs"]
-    lambda --> cw
-    app -->|"OTLP/HTTPS"| nr["New Relic: conta do projeto"]
-    k8s["EKS: nri-bundle"] --> nr
-    nr --> dashboard["Dashboards e alertas"]
-    nr -->|"Synthetics: /health"| gateway
-```
-
-No fluxo protegido, o identificador do Gateway chega à aplicação pelo cabeçalho `X-Request-Id`;
-o log operacional registra `gatewayRequestId` junto ao identificador nativo do trace. No fluxo
-de emissão de token, o vínculo entre os registros do Gateway e da Lambda usa o ID de requisição
-do Gateway. A Lambda não envia trace ao X-Ray, porque a `LabRole` do AWS Academy não tem essa permissão. O ensaio
-de 26/12/2026 comprovou a ingestão, a coleta do EKS e o alerta de falha de OS.
-[Guia operacional New Relic](../operations/new-relic/README.md).
-
-#### Emissão de token por CPF
-
-```mermaid
-sequenceDiagram
-    actor C as Cliente
-    participant G as AWS HTTP API
-    participant L as Lambda
-    participant D as RDS MySQL
-    participant W as CloudWatch Logs
-    C->>G: POST /auth/customer (CPF)
-    G->>L: evento proxy com requestContext.requestId
-    L->>D: consulta parametrizada na view
-    D-->>L: existência e status
-    L-->>W: resultado, IDs de Gateway e invocação
-    L-->>G: JWT se ativo
-    G-->>W: log de acesso JSON
-    G-->>C: resposta e apigw-requestid
-```
-
-#### Abertura de ordem de serviço
-
-```mermaid
-sequenceDiagram
-    actor O as Operador
-    participant G as AWS HTTP API
-    participant A as Spring Boot no EKS
-    participant D as RDS MySQL
-    participant W as CloudWatch Logs
-    participant N as New Relic
-    O->>G: POST /api/service-orders (JWT)
-    G->>A: VPC Link e NLB, X-Request-Id
-    A->>A: valida JWT, autorização e regras da OS
-    A->>D: persiste OS na transação
-    D-->>A: commit
-    A-->>N: evento service_order.opened
-    A-->>G: 201 Created
-    A-->>N: métrica, trace e log HTTP com gatewayRequestId
-    G-->>W: log de acesso JSON
-    G-->>O: resposta e apigw-requestid
-```
+O diagrama de componentes com o monitoramento, as sequências de autenticação e de abertura de OS e o rastreio de uma
+requisição estão em [Arquitetura na nuvem e fluxos principais](cloud-architecture.md). O ensaio de 26/12/2026 comprovou
+a ingestão, a coleta do EKS e o alerta de falha de OS. Operação: [guia do New Relic](../operations/new-relic/README.md).
 
 ## Para aprofundar
 
 | Assunto | Documento |
 | --- | --- |
 | Requisitos, domínio (DDD), aggregates e linguagem ubíqua | [Architecture.md](../Architecture.md) |
+| Componentes na AWS, monitoramento e sequências de autenticação e abertura de OS | [Arquitetura na nuvem](cloud-architecture.md) |
+| Diagramas ER, relacionamentos e índices | [Modelo de dados](data-model.md) |
 | Registro de decisões de time (AD-xxx) | [Architecture-Decisions.md](../Architecture-Decisions.md) |
 | Pacotes e camadas por módulo | [PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md) |
 | Especificações de cada feature (SDD) | [docs/features](../features/README.md) |
 
-Decisões arquiteturais registradas (todas `Accepted`):
+Decisões arquiteturais registradas (`Accepted`, exceto onde indicado):
 
 | ADR | Decisão |
 | --- | --- |
@@ -362,3 +304,6 @@ Decisões arquiteturais registradas (todas `Accepted`):
 | [006](../adr/ADR-006-average-service-execution-time.md) | Semântica do tempo médio de execução dos serviços |
 | [007](../adr/ADR-007-external-gateway-hmac-authentication.md) | HMAC para sistemas externos (webhook) |
 | [008](../adr/ADR-008-estrategia-de-ambientes-kind-local-e-aws.md) | Kubernetes local com kind primeiro, AWS Academy depois |
+| [009](../adr/ADR-009-api-gateway-e-padrao-de-comunicacao.md) | API Gateway como entrada única e comunicação síncrona |
+| [010](../adr/ADR-010-repositorios-e-ci-cd-da-fase-3.md) | Quatro repositórios com CI/CD e um ambiente `hml` |
+| [011](../adr/ADR-011-escala-automatica-com-hpa-por-cpu.md) | Escala automática com HPA por CPU (`Proposed`) |
